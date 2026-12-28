@@ -1,19 +1,60 @@
-class GoogleAuthUser {
-  final String id;
-  final String firstName;
-  final String lastName;
+/// What the user still has to do before they are signed in.
+enum OnboardingStep {
+  verifyOtp('VERIFY_OTP'),
+  completeProfile('COMPLETE_PROFILE'),
+  acceptTerms('ACCEPT_TERMS'),
+  done('DONE'),
 
-  GoogleAuthUser({
-    required this.id,
-    required this.firstName,
-    required this.lastName,
+  /// A step this version of the app does not know.
+  unknown('');
+
+  final String code;
+  const OnboardingStep(this.code);
+
+  static OnboardingStep fromCode(String? code) =>
+      values.firstWhere((s) => s.code == code, orElse: () => unknown);
+}
+
+/// Where an unfinished sign-up stopped, and what is needed to continue it.
+class OnboardingProgress {
+  final OnboardingStep nextStep;
+  final String? challengeId;
+
+  /// Lasts 60 minutes. Not an access token.
+  final String? onboardingToken;
+  final String? email;
+  final String? firstName;
+  final String? lastName;
+
+  const OnboardingProgress({
+    required this.nextStep,
+    this.challengeId,
+    this.onboardingToken,
+    this.email,
+    this.firstName,
+    this.lastName,
   });
 
-  factory GoogleAuthUser.fromJson(Map<String, dynamic> json) {
-    return GoogleAuthUser(
-      id: json['id'] as String? ?? '',
-      firstName: json['firstName'] as String? ?? '',
-      lastName: json['lastName'] as String? ?? '',
+  factory OnboardingProgress.fromJson(Map<String, dynamic> json) {
+    return OnboardingProgress(
+      nextStep: OnboardingStep.fromCode(json['nextStep'] as String?),
+      challengeId: json['challengeId'] as String?,
+      onboardingToken: json['onboardingToken'] as String?,
+      email: json['email'] as String?,
+      firstName: json['firstName'] as String?,
+      lastName: json['lastName'] as String?,
+    );
+  }
+
+  /// Fills in values the response left out.
+  OnboardingProgress withDefaults({String? onboardingToken, String? email}) {
+    return OnboardingProgress(
+      nextStep: nextStep,
+      challengeId: challengeId,
+      onboardingToken: this.onboardingToken ?? onboardingToken,
+      email: this.email ?? email,
+      firstName: firstName,
+      lastName: lastName,
     );
   }
 }
@@ -118,28 +159,18 @@ class CreateEmailAccountRequest {
   }
 }
 
+/// The account itself is created only after the code is verified, so there is
+/// no user ID yet.
 class CreateEmailAccountResponse {
-  final String userId;
   final String email;
   final String challengeId;
-  final bool isFirstLogin;
-  final bool termsAccepted;
 
-  CreateEmailAccountResponse({
-    required this.userId,
-    required this.email,
-    required this.challengeId,
-    required this.isFirstLogin,
-    required this.termsAccepted,
-  });
+  CreateEmailAccountResponse({required this.email, required this.challengeId});
 
   factory CreateEmailAccountResponse.fromJson(Map<String, dynamic> json) {
     return CreateEmailAccountResponse(
-      userId: json['userId'] as String? ?? '',
       email: json['email'] as String? ?? '',
       challengeId: json['challengeId'] as String? ?? '',
-      isFirstLogin: json['isFirstLogin'] as bool? ?? false,
-      termsAccepted: json['termsAccepted'] as bool? ?? false,
     );
   }
 }
@@ -150,8 +181,6 @@ class CompleteOnboardingRequest {
   final String lastName;
   final String dob;
   final bool acceptTerms;
-  final String password;
-  final String confirmPassword;
 
   CompleteOnboardingRequest({
     required this.onboardingToken,
@@ -159,8 +188,6 @@ class CompleteOnboardingRequest {
     required this.lastName,
     required this.dob,
     required this.acceptTerms,
-    required this.password,
-    required this.confirmPassword,
   });
 
   Map<String, dynamic> toJson() {
@@ -170,8 +197,6 @@ class CompleteOnboardingRequest {
       'lastName': lastName,
       'dob': dob,
       'acceptTerms': acceptTerms,
-      'password': password,
-      'confirmPassword': confirmPassword,
     };
   }
 }
@@ -204,29 +229,24 @@ class CompleteOnboardingResponse {
 class RequestOtpRequest {
   final String contact;
 
-  RequestOtpRequest({required this.contact});
+  /// The challenge being replaced by a resend. Left out for a new OTP login.
+  final String? challengeId;
+
+  RequestOtpRequest({required this.contact, this.challengeId});
 
   Map<String, dynamic> toJson() {
-    return {'contact': contact};
+    return {'contact': contact, 'challengeId': ?challengeId};
   }
 }
 
 class RequestOtpResponse {
   final String challengeId;
-  final bool isFirstLogin;
-  final bool termsAccepted;
 
-  RequestOtpResponse({
-    required this.challengeId,
-    required this.isFirstLogin,
-    required this.termsAccepted,
-  });
+  RequestOtpResponse({required this.challengeId});
 
   factory RequestOtpResponse.fromJson(Map<String, dynamic> json) {
     return RequestOtpResponse(
       challengeId: json['challengeId'] as String? ?? '',
-      isFirstLogin: json['isFirstLogin'] as bool? ?? false,
-      termsAccepted: json['termsAccepted'] as bool? ?? false,
     );
   }
 }
@@ -249,27 +269,52 @@ class VerifyOtpRequest {
 }
 
 class VerifyOtpResponse {
-  final bool isFirstLogin;
-  final bool termsAccepted;
-  final String? onboardingToken;
+  final OnboardingProgress progress;
+
+  /// Set when the next step is [OnboardingStep.done].
   final AuthCredentials? authCredentials;
 
-  VerifyOtpResponse({
-    required this.isFirstLogin,
-    required this.termsAccepted,
-    this.onboardingToken,
-    this.authCredentials,
-  });
+  VerifyOtpResponse({required this.progress, this.authCredentials});
 
   factory VerifyOtpResponse.fromJson(Map<String, dynamic> json) {
     return VerifyOtpResponse(
-      isFirstLogin: json['isFirstLogin'] as bool? ?? false,
-      termsAccepted: json['termsAccepted'] as bool? ?? false,
-      onboardingToken: json['onboardingToken'] as String?,
+      progress: OnboardingProgress.fromJson({
+        ...json,
+        // Until the new API is live, responses have no nextStep. A missing
+        // session then means that the profile step is still to do.
+        'nextStep':
+            json['nextStep'] ??
+            (json['authCredentials'] != null
+                ? OnboardingStep.done.code
+                : OnboardingStep.completeProfile.code),
+      }),
       authCredentials: json['authCredentials'] != null
           ? AuthCredentials.fromJson(json['authCredentials'] as Map<String, dynamic>)
           : null,
     );
+  }
+}
+
+class ResetPasswordRequest {
+  final String email;
+  final String otp;
+  final String newPassword;
+  final String confirmPassword;
+
+  ResetPasswordRequest({
+    required this.email,
+    required this.otp,
+    required this.newPassword,
+    required this.confirmPassword,
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'email': email,
+      'otp': otp,
+      'newPassword': newPassword,
+      'confirmPassword': confirmPassword,
+    };
   }
 }
 

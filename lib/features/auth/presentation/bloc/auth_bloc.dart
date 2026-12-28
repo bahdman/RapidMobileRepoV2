@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:rapid_app/core/models/api_error.dart';
 import 'package:rapid_app/core/services/push_notification_service.dart';
 import 'package:rapid_app/core/services/user_service.dart';
 import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
@@ -28,11 +28,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     this._pushNotificationService,
   ) : super(AuthInitial()) {
     on<GoogleSignInRequested>(_onGoogleSignIn);
+    on<OnboardingResumeRequested>(_onOnboardingResume);
     on<TermsAccepted>(_onTermsAccepted);
     on<CreateEmailAccountRequested>(_onCreateEmailAccount);
     on<CompleteOnboardingRequested>(_onCompleteOnboarding);
     on<RequestOtpRequested>(_onRequestOtp);
     on<VerifyOtpRequested>(_onVerifyOtp);
+    on<ForgotPasswordRequested>(_onForgotPassword);
+    on<ResetPasswordRequested>(_onResetPassword);
     on<AppAuthLoginRequested>(_onAppAuthLogin);
     on<GenerateAccessTokenRequested>(_onGenerateAccessToken);
     on<LogoutRequested>(_onLogout);
@@ -67,70 +70,77 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         return;
       }
 
-      debugPrint('================ GOOGLE ID TOKEN ================');
-      debugPrint(idToken);
-      debugPrint('================================================');
-
-      // Copy to clipboard because debug console might truncate long strings
-      // await Clipboard.setData(ClipboardData(text: idToken));
-
-      // 2. Attempt Login
+      // 2. Log in. New users, and those who have not accepted the terms, get
+      //    an error that says so, which _handleError turns into the next step.
       try {
         final loginResponse = await _authRepository.googleLogin(idToken);
-        if (loginResponse.data != null) {
-          final data = loginResponse.data!;
-          await _prefsHelper.saveToken(data.accessToken);
-          await _prefsHelper.saveRefreshToken(data.refreshToken);
-          await _prefsHelper.saveAccessTokenExpiry(data.accessTokenExpiry);
-          await _prefsHelper.saveRefreshTokenExpiry(data.refreshTokenExpiry);
-          // Save userId for logout and other purposes
-          await _prefsHelper.saveUser(data.id);
-
-          // Populate user profile with Google email and name
-          final email = _getEmailFromJwt(data.accessToken) ?? googleUser.email;
-          final name = data.name;
-          final nameParts = name.trim().split(RegExp(r'\s+'));
-          final firstName = nameParts.isNotEmpty ? nameParts.first : '';
-          final lastName = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
-          try {
-            await _userService.updateUserProfile(
-              email: email,
-              firstName: firstName,
-              lastName: lastName,
-              phoneNumber: '',
-            );
-          } catch (profileError) {
-            debugPrint('Failed to update user profile on Google login: $profileError');
-          }
+        final data = loginResponse.data;
+        if (data != null && data.accessToken.isNotEmpty) {
+          await _saveSession(
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+            accessTokenExpiry: data.accessTokenExpiry,
+            refreshTokenExpiry: data.refreshTokenExpiry,
+            userId: data.id,
+            withGoogle: true,
+          );
 
           emit(AuthAuthenticated());
           // Register device token with the backend after successful login
           unawaited(_pushNotificationService.registerDevice());
           return;
         } else {
-          emit(const AuthError('Login failed: invalid response data.'));
-          return;
+          emit(const AuthError('Login failed: no session returned.', isApiError: true));
         }
       } on DioException catch (e, stackTrace) {
-        // If 401, proceed to Register flow
-        if (e.response?.statusCode != 401) {
-          _handleError(e, stackTrace, emit);
-          return;
-        }
+        await _handleError(e, stackTrace, emit, email: googleUser.email);
       }
-
-      // 3. Registration flow (since Login returned 401)
-      final registerResponse = await _authRepository.googleRegister(idToken);
-      if (registerResponse.data == null) {
-        emit(const AuthError('Registration failed: no data returned.', isApiError: true));
-        return;
-      }
-
-      // Stop here and let the user accept terms manually on the next screen
-      emit(AuthRegisterSuccess(registerResponse.data!));
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit);
     }
+  }
+
+  Future<void> _onOnboardingResume(
+    OnboardingResumeRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    final token = _prefsHelper.getOnboardingToken();
+    if (token == null) return;
+    emit(AuthLoading());
+    try {
+      final response = await _authRepository.getOnboardingStatus(token);
+      final progress = response.data?.withDefaults(onboardingToken: token);
+      if (progress == null) {
+        emit(AuthInitial());
+      } else if (progress.nextStep == OnboardingStep.done) {
+        // Finished elsewhere. This endpoint returns no tokens, so log in.
+        await _prefsHelper.clearOnboardingToken();
+        emit(AuthInitial());
+      } else {
+        await _requireOnboarding(progress, emit);
+      }
+    } catch (e, stackTrace) {
+      if (ApiError.from(e).code == ApiErrorCode.onboardingTokenInvalid) {
+        await _handleError(e, stackTrace, emit);
+      } else {
+        // The user did not ask for this, so a network problem is not shown.
+        // The token is kept for the next time the app opens.
+        debugPrint('Could not check the unfinished sign-up: $e');
+        emit(AuthInitial());
+      }
+    }
+  }
+
+  /// Remembers the onboarding token and sends the user to the next step.
+  Future<void> _requireOnboarding(
+    OnboardingProgress progress,
+    Emitter<AuthState> emit,
+  ) async {
+    final token = progress.onboardingToken;
+    if (token != null && token.isNotEmpty) {
+      await _prefsHelper.saveOnboardingToken(token);
+    }
+    emit(AuthOnboardingRequired(progress));
   }
 
   Future<void> _onTermsAccepted(
@@ -139,29 +149,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      final termsResponse = await _authRepository.acceptGoogleTerms(event.userId, event.acceptTerms);
+      final termsResponse = await _authRepository.acceptGoogleTerms(event.onboardingToken, event.acceptTerms);
       if (termsResponse.data != null && termsResponse.data!.authCredentials != null) {
         final data = termsResponse.data!;
         final credentials = data.authCredentials!;
-        await _prefsHelper.saveToken(credentials.accessToken);
-        await _prefsHelper.saveRefreshToken(credentials.refreshToken);
-        await _prefsHelper.saveAccessTokenExpiry(credentials.accessTokenExpiry);
-        await _prefsHelper.saveRefreshTokenExpiry(credentials.refreshTokenExpiry);
-
-        // Populate user profile with Google email and name
-        final email = _getEmailFromJwt(credentials.accessToken) ?? '';
-        final firstName = data.firstName;
-        final lastName = data.lastName;
-        try {
-          await _userService.updateUserProfile(
-            email: email,
-            firstName: firstName,
-            lastName: lastName,
-            phoneNumber: '',
-          );
-        } catch (profileError) {
-          debugPrint('Failed to update user profile on terms accepted: $profileError');
-        }
+        await _saveCredentials(credentials, userId: data.id, withGoogle: true);
+        await _fillMissingName(data, credentials.accessToken);
 
         emit(AuthAuthenticated());
         // Register device token with the backend after accepting terms
@@ -170,7 +163,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(const AuthError('Failed to retrieve tokens after accepting terms.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit);
     }
   }
 
@@ -187,7 +180,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(const AuthError('Failed to create account: no data returned.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit, email: event.request.email);
     }
   }
 
@@ -199,10 +192,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final response = await _authRepository.completeOnboarding(event.request);
       if (response.data != null && response.data!.authCredentials != null) {
-        await _prefsHelper.saveToken(response.data!.authCredentials!.accessToken);
-        await _prefsHelper.saveRefreshToken(response.data!.authCredentials!.refreshToken);
-        await _prefsHelper.saveAccessTokenExpiry(response.data!.authCredentials!.accessTokenExpiry);
-        await _prefsHelper.saveRefreshTokenExpiry(response.data!.authCredentials!.refreshTokenExpiry);
+        await _saveCredentials(
+          response.data!.authCredentials!,
+          userId: response.data!.id,
+        );
         // Mark sign-up as fully completed
         await _prefsHelper.setHasRegistered(true);
         emit(AuthAuthenticated());
@@ -212,7 +205,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(const AuthError('Failed to retrieve tokens after onboarding.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit);
     }
   }
 
@@ -229,7 +222,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(const AuthError('Failed to request OTP: no data returned.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit, email: event.request.contact);
     }
   }
 
@@ -242,30 +235,49 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final response = await _authRepository.verifyOtp(event.request);
       if (response.data != null) {
         final data = response.data!;
-        if (data.isFirstLogin) {
-          // Navigate to create account flow
-          emit(AuthNeedsOnboarding(data.onboardingToken ?? ''));
+        if (data.progress.nextStep != OnboardingStep.done) {
+          await _requireOnboarding(data.progress, emit);
+        } else if (data.authCredentials != null) {
+          await _saveCredentials(data.authCredentials!);
+          // OTP verified — sign-up is complete, mark it
+          await _prefsHelper.setHasRegistered(true);
+          emit(AuthAuthenticated());
+          // Register device token after OTP verification
+          unawaited(_pushNotificationService.registerDevice());
         } else {
-          // Navigate to home page
-          if (data.authCredentials != null) {
-            await _prefsHelper.saveToken(data.authCredentials!.accessToken);
-            await _prefsHelper.saveRefreshToken(data.authCredentials!.refreshToken);
-            await _prefsHelper.saveAccessTokenExpiry(data.authCredentials!.accessTokenExpiry);
-            await _prefsHelper.saveRefreshTokenExpiry(data.authCredentials!.refreshTokenExpiry);
-            // OTP verified — sign-up is complete, mark it
-            await _prefsHelper.setHasRegistered(true);
-            emit(AuthAuthenticated());
-            // Register device token after OTP verification
-            unawaited(_pushNotificationService.registerDevice());
-          } else {
-            emit(const AuthError('Missing auth credentials for login.', isApiError: true));
-          }
+          emit(const AuthError('Missing auth credentials for login.', isApiError: true));
         }
       } else {
         emit(const AuthError('Failed to verify OTP: no data returned.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit);
+    }
+  }
+
+  Future<void> _onForgotPassword(
+    ForgotPasswordRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(AuthLoading());
+    try {
+      await _authRepository.forgotPassword(event.email);
+      emit(PasswordResetCodeSent(event.email));
+    } catch (e, stackTrace) {
+      await _handleError(e, stackTrace, emit, email: event.email);
+    }
+  }
+
+  Future<void> _onResetPassword(
+    ResetPasswordRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(AuthLoading());
+    try {
+      await _authRepository.resetPassword(event.request);
+      emit(PasswordResetSuccess(event.request.email));
+    } catch (e, stackTrace) {
+      await _handleError(e, stackTrace, emit, email: event.request.email);
     }
   }
 
@@ -276,21 +288,26 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(AuthLoading());
     try {
       final response = await _authRepository.appAuthLogin(event.request);
-      if (response.data != null) {
-        await _prefsHelper.saveToken(response.data!.accessToken);
-        await _prefsHelper.saveRefreshToken(response.data!.refreshToken);
-        await _prefsHelper.saveAccessTokenExpiry(response.data!.accessTokenExpiry);
-        await _prefsHelper.saveRefreshTokenExpiry(response.data!.refreshTokenExpiry);
-        await _prefsHelper.saveUser(response.data!.userId);
-        emit(AppAuthLoginSuccess(response.data!));
+      final data = response.data;
+      if (data != null && data.accessToken.isNotEmpty) {
+        await _saveSession(
+          accessToken: data.accessToken,
+          refreshToken: data.refreshToken,
+          accessTokenExpiry: data.accessTokenExpiry,
+          refreshTokenExpiry: data.refreshTokenExpiry,
+          userId: data.userId,
+        );
+        // This device now has a known account, so offer login first next time
+        await _prefsHelper.setHasRegistered(true);
+        emit(AppAuthLoginSuccess(data));
         emit(AuthAuthenticated());
         // Register device token after app-auth login
         unawaited(_pushNotificationService.registerDevice());
       } else {
-        emit(const AuthError('Login failed: no data returned.', isApiError: true));
+        emit(const AuthError('Login failed: no session returned.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit, email: event.request.email);
     }
   }
 
@@ -302,10 +319,15 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final response = await _authRepository.generateAccessToken(event.request);
       if (response.data != null) {
-        await _prefsHelper.saveToken(response.data!.accessToken);
-        await _prefsHelper.saveRefreshToken(response.data!.refreshToken);
-        await _prefsHelper.saveAccessTokenExpiry(response.data!.accessTokenExpiresAtUtc);
-        await _prefsHelper.saveRefreshTokenExpiry(response.data!.refreshTokenExpiresAtUtc);
+        final data = response.data!;
+        await _saveSession(
+          accessToken: data.accessToken,
+          refreshToken: data.refreshToken,
+          accessTokenExpiry: data.accessTokenExpiresAtUtc,
+          refreshTokenExpiry: data.refreshTokenExpiresAtUtc,
+          userId: event.request.userId,
+          withGoogle: _prefsHelper.isSignedInWithGoogle(),
+        );
         // We might not need to emit anything for a background refresh
         // But for completeness we can emit authenticated
         emit(AuthAuthenticated());
@@ -315,7 +337,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(const AuthError('Failed to refresh token: no data returned.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit);
     }
   }
 
@@ -326,15 +348,94 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(AuthLoading());
     try {
       final refreshToken = _prefsHelper.getRefreshToken() ?? '';
-      await _authRepository.logout(LogoutRequest(userId: event.userId, refreshToken: refreshToken));
-      // Deactivate push token and clear all caches before wiping credentials
-      await _pushNotificationService.deactivateDevice();
+      try {
+        await _authRepository.logout(LogoutRequest(userId: event.userId, refreshToken: refreshToken));
+      } catch (e) {
+        // The session was already over, so only the local sign-out is left. The
+        // refresh interceptor clears the token when it finds that out itself.
+        final alreadyEnded =
+            ApiError.from(e).code == ApiErrorCode.sessionEnded ||
+            _prefsHelper.getRefreshToken() == null;
+        if (!alreadyEnded) rethrow;
+      }
+      // The backend stops notifications for this session. Calling it again with
+      // the ended session's token would look like a session ended remotely.
+      await _pushNotificationService.deleteLocalToken();
       await _userService.clearCache();
       await _prefsHelper.clearAuth();
       emit(AuthLoggedOut());
     } catch (e, stackTrace) {
-      _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit);
     }
+  }
+
+  Future<void> _saveCredentials(
+    AuthCredentials credentials, {
+    String userId = '',
+    bool withGoogle = false,
+  }) {
+    return _saveSession(
+      accessToken: credentials.accessToken,
+      refreshToken: credentials.refreshToken,
+      accessTokenExpiry: credentials.accessTokenExpiry,
+      refreshTokenExpiry: credentials.refreshTokenExpiry,
+      userId: userId,
+      withGoogle: withGoogle,
+    );
+  }
+
+  /// Saves the Google name if the backend has none. A saved profile is left
+  /// alone, because returning users can also be asked to accept the terms.
+  Future<void> _fillMissingName(GoogleTermsData data, String accessToken) async {
+    if (data.firstName.isEmpty) return;
+    try {
+      final profile = await _userService
+          .getUserProfile(refresh: true)
+          .timeout(const Duration(seconds: 10));
+      if (profile == null || profile.firstName.isNotEmpty) return;
+      await _userService.updateUserProfile(
+        email: profile.email.isNotEmpty
+            ? profile.email
+            : _getEmailFromJwt(accessToken) ?? '',
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phoneNumber: profile.phoneNumber,
+      );
+    } catch (e) {
+      debugPrint('Failed to save the Google name: $e');
+    }
+  }
+
+  /// Stores everything needed to stay signed in. The user ID is required to
+  /// refresh the session, so when a response has none it is read from the profile.
+  Future<void> _saveSession({
+    required String accessToken,
+    required String refreshToken,
+    required String accessTokenExpiry,
+    required String refreshTokenExpiry,
+    required String userId,
+    bool withGoogle = false,
+  }) async {
+    await _prefsHelper.clearOnboardingToken();
+    await _prefsHelper.setSignedInWithGoogle(withGoogle);
+    await _prefsHelper.saveToken(accessToken);
+    await _prefsHelper.saveRefreshToken(refreshToken);
+    await _prefsHelper.saveAccessTokenExpiry(accessTokenExpiry);
+    await _prefsHelper.saveRefreshTokenExpiry(refreshTokenExpiry);
+
+    var id = userId;
+    if (id.isEmpty) {
+      try {
+        final profile = await _userService
+            .getUserProfile(refresh: true)
+            .timeout(const Duration(seconds: 10));
+        id = profile?.userId ?? '';
+      } catch (e) {
+        // Must not block sign-in; the session just cannot be refreshed later
+        debugPrint('Failed to read the user ID after sign-in: $e');
+      }
+    }
+    if (id.isNotEmpty) await _prefsHelper.saveUser(id);
   }
 
   String? _getEmailFromJwt(String token) {
@@ -352,29 +453,36 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
   }
 
-  void _handleError(dynamic error, StackTrace stackTrace, Emitter<AuthState> emit) {
-    String userMessage = 'An unexpected error occurred';
-    bool isApiError = false;
+  /// Emits the next step when sign-up is unfinished, otherwise an error.
+  /// [email] is the address the request was about.
+  Future<void> _handleError(
+    Object error,
+    StackTrace stackTrace,
+    Emitter<AuthState> emit, {
+    String? email,
+  }) async {
+    final apiError = ApiError.from(error);
+    if (apiError.code == ApiErrorCode.onboardingIncomplete &&
+        apiError.data != null) {
+      await _requireOnboarding(
+        OnboardingProgress.fromJson(apiError.data!).withDefaults(email: email),
+        emit,
+      );
+      return;
+    }
+    if (apiError.code == ApiErrorCode.onboardingTokenInvalid) {
+      await _prefsHelper.clearOnboardingToken();
+    }
 
     if (error is DioException) {
-      isApiError = true;
       final statusCode = error.response?.statusCode;
-      String? apiMessage;
-      if (error.response?.data != null && error.response!.data is Map<String, dynamic>) {
-        final map = error.response!.data as Map<String, dynamic>;
-        if (map.containsKey('message') && map['message'] != null) {
-          apiMessage = map['message'].toString();
-        }
-      }
-      userMessage = apiMessage ?? error.message ?? 'Error [${statusCode ?? 'Unknown'}]';
-      
       debugPrint('================ DEVELOPER LOG ================');
       debugPrint('Source: AuthBloc API Call');
       debugPrint('Type: DioException');
       debugPrint('Status Code: $statusCode');
       debugPrint('Path: ${error.requestOptions.path}');
       debugPrint('Error: ${error.message}');
-      if (error.response?.data != null) {
+      if (kDebugMode && error.response?.data != null) {
         debugPrint('Response Body: ${error.response?.data}');
       }
       debugPrint('Stacktrace: $stackTrace');
@@ -387,6 +495,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       debugPrint('==============================================');
     }
 
-    emit(AuthError(userMessage, isApiError: isApiError));
+    emit(
+      AuthError(
+        apiError.message,
+        isApiError: error is DioException,
+        code: apiError.code,
+        email: email,
+      ),
+    );
   }
 }

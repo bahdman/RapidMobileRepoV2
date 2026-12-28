@@ -9,20 +9,9 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl(this._remoteDataSource);
 
   @override
-  Future<ApiResponse<GoogleAuthUser>> googleRegister(String token) async {
+  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, bool acceptTerms) async {
     try {
-      return await _remoteDataSource.googleRegister(token);
-    } catch (e) {
-      // Dio exceptions are typically handled by an interceptor or higher up,
-      // but we can rethrow or map them here if needed.
-      rethrow;
-    }
-  }
-
-  @override
-  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String userId, bool acceptTerms) async {
-    try {
-      return await _remoteDataSource.acceptGoogleTerms(userId, acceptTerms);
+      return await _remoteDataSource.acceptGoogleTerms(onboardingToken, acceptTerms);
     } catch (e) {
       rethrow;
     }
@@ -56,6 +45,11 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<ApiResponse<OnboardingProgress>> getOnboardingStatus(String onboardingToken) {
+    return _remoteDataSource.getOnboardingStatus(onboardingToken);
+  }
+
+  @override
   Future<ApiResponse<RequestOtpResponse>> requestOtp(RequestOtpRequest request) async {
     try {
       return await _remoteDataSource.requestOtp(request);
@@ -72,6 +66,14 @@ class AuthRepositoryImpl implements AuthRepository {
       rethrow;
     }
   }
+
+  @override
+  Future<void> forgotPassword(String email) =>
+      _remoteDataSource.forgotPassword(email);
+
+  @override
+  Future<void> resetPassword(ResetPasswordRequest request) =>
+      _remoteDataSource.resetPassword(request);
 
   @override
   Future<ApiResponse<AppAuthLoginResponse>> appAuthLogin(AppAuthLoginRequest request) async {

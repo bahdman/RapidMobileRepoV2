@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:rapid_app/core/config/api_config.dart';
+import 'package:rapid_app/core/models/api_error.dart';
 import 'package:rapid_app/core/services/api_service.dart';
 import 'package:rapid_app/core/services/cache_service.dart';
 
@@ -73,7 +74,59 @@ class UserService {
     }
   }
 
-  /// Updates the user profile.
+  /// Changes the password. This device stays signed in.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    ensureSuccess(
+      await _apiService.post(
+        ApiConfig.changePassword,
+        data: {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+          'confirmPassword': confirmPassword,
+        },
+      ),
+    );
+  }
+
+  /// Sends a code to [newEmail] and returns the challenge ID.
+  /// [currentPassword] is left out for Google users, who have none.
+  Future<String> requestEmailChange({
+    required String newEmail,
+    String? currentPassword,
+  }) async {
+    final response = await _apiService.post(
+      ApiConfig.requestEmailChange,
+      data: {'newEmail': newEmail, 'currentPassword': ?currentPassword},
+    );
+    final body = response.data;
+    final data = body is Map<String, dynamic> ? body['data'] : null;
+    final challengeId = data is Map<String, dynamic>
+        ? data['challengeId'] as String?
+        : null;
+    if (challengeId == null || challengeId.isEmpty) {
+      throw const FormatException('Missing challenge ID');
+    }
+    return challengeId;
+  }
+
+  /// Makes the new email take effect. The user's other sessions end.
+  Future<void> confirmEmailChange({
+    required String challengeId,
+    required String otp,
+  }) async {
+    await _apiService.post(
+      ApiConfig.confirmEmailChange,
+      data: {'challengeId': challengeId, 'otp': otp},
+    );
+    await _apiService.invalidateCache(ApiConfig.userProfile);
+  }
+
+  /// Updates the user profile. [email] must be the current one; a new email has
+  /// to be confirmed with [requestEmailChange] first.
   Future<UserProfile?> updateUserProfile({
     required String email,
     required String firstName,

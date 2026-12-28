@@ -10,14 +10,18 @@ abstract class AuthEvent extends Equatable {
 
 class GoogleSignInRequested extends AuthEvent {}
 
+/// Continues a sign-up that was left unfinished when the app closed. Does
+/// nothing when there is none.
+class OnboardingResumeRequested extends AuthEvent {}
+
 class TermsAccepted extends AuthEvent {
-  final String userId;
+  final String onboardingToken;
   final bool acceptTerms;
 
-  const TermsAccepted({required this.userId, required this.acceptTerms});
+  const TermsAccepted({required this.onboardingToken, required this.acceptTerms});
 
   @override
-  List<Object?> get props => [userId, acceptTerms];
+  List<Object?> get props => [onboardingToken, acceptTerms];
 }
 
 class CreateEmailAccountRequested extends AuthEvent {
@@ -51,6 +55,24 @@ class VerifyOtpRequested extends AuthEvent {
   final VerifyOtpRequest request;
 
   const VerifyOtpRequested(this.request);
+
+  @override
+  List<Object?> get props => [request];
+}
+
+class ForgotPasswordRequested extends AuthEvent {
+  final String email;
+
+  const ForgotPasswordRequested(this.email);
+
+  @override
+  List<Object?> get props => [email];
+}
+
+class ResetPasswordRequested extends AuthEvent {
+  final ResetPasswordRequest request;
+
+  const ResetPasswordRequested(this.request);
 
   @override
   List<Object?> get props => [request];

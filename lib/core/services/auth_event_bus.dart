@@ -17,7 +17,14 @@ class AuthEventBus {
 }
 
 enum AuthEvent {
-  /// Fired when a 401 is received and the token refresh also fails,
-  /// meaning the user's session is completely invalid.
+  /// The session cannot be renewed, so the user has to log in again.
   sessionExpired,
+
+  /// The session was ended from another device.
+  sessionEnded,
+
+  /// The user has to accept the terms again through Google sign-in.
+  termsRequired,
+
+  accountDeactivated,
 }

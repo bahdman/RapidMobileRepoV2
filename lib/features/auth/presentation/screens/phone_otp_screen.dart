@@ -9,6 +9,8 @@ import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/widgets/rapid_auth_animation.dart';
 import 'package:rapid_app/route_names.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:rapid_app/features/auth/presentation/auth_constants.dart';
+import 'package:rapid_app/features/auth/presentation/auth_navigation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
@@ -34,7 +36,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
   final FocusNode _pinFocusNode = FocusNode();
   
   Timer? _timer;
-  int _countdownSeconds = 30;
+  int _countdownSeconds = otpResendSeconds;
   late String _challengeId;
   bool _isCodeComplete = false;
 
@@ -48,7 +50,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
   void _startTimer() {
     _timer?.cancel();
     setState(() {
-      _countdownSeconds = 30;
+      _countdownSeconds = otpResendSeconds;
     });
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
@@ -108,8 +110,9 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
         body: SafeArea(
           child: BlocConsumer<AuthBloc, AuthState>(
             listener: (context, state) {
-              if (state is AuthNeedsOnboarding) {
-                 context.pushNamed(AppRoutes.createAccount, extra: state.onboardingToken);
+              if (!isVisibleScreen(context)) return;
+              if (state is AuthOnboardingRequired) {
+                 openOnboardingStep(context, state.progress);
               } else if (state is AuthAuthenticated) {
                  context.goNamed(AppRoutes.home);
               } else if (state is RequestOtpSuccess) {

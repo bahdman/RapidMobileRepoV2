@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:rapid_app/features/auth/presentation/auth_navigation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
@@ -11,7 +12,9 @@ import 'package:rapid_app/core/config/app_assets.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/widgets/rapid_auth_animation.dart';
+import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
 import 'package:rapid_app/core/utils/snackbar_utils.dart';
+import 'package:rapid_app/core/utils/validators.dart';
 import 'package:rapid_app/route_names.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -22,8 +25,18 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final TextEditingController _phoneController = TextEditingController();
-  final FocusNode _phoneFocusScope = FocusNode();
+  final TextEditingController _emailController = TextEditingController();
+
+  /// True when an account has been used on this device before. Continue then
+  /// opens login; otherwise it starts a new sign-up.
+  late final bool _hasRegistered;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasRegistered = context.read<SharedPrefsHelper>().hasRegistered();
+    context.read<AuthBloc>().add(OnboardingResumeRequested());
+  }
 
   void _unfocus() {
     FocusScope.of(context).unfocus();
@@ -31,9 +44,31 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
-    _phoneController.dispose();
-    _phoneFocusScope.dispose();
+    _emailController.dispose();
     super.dispose();
+  }
+
+  void _handleContinue() {
+    final email = _emailController.text.trim();
+    final emailError = validateEmail(email);
+    if (emailError != null) {
+      showGlobalSnackBar(emailError, isError: true);
+      return;
+    }
+
+    _unfocus();
+    if (_hasRegistered) {
+      _openEmailForm(login: true);
+    } else {
+      context.pushNamed(AppRoutes.createPassword, extra: {'email': email});
+    }
+  }
+
+  void _openEmailForm({required bool login}) {
+    context.pushNamed(
+      AppRoutes.login,
+      extra: {'email': _emailController.text.trim(), 'startInLogin': login},
+    );
   }
 
   @override
@@ -42,15 +77,13 @@ class _AuthScreenState extends State<AuthScreen> {
       onTap: _unfocus,
       child: BlocListener<AuthBloc, AuthState>(
         listener: (context, state) {
-          if (state is AuthError && state.isApiError) {
-            showGlobalSnackBar(state.message, isError: true);
+          if (!isVisibleScreen(context)) return;
+          if (state is AuthError) {
+            showAuthError(context, state);
           } else if (state is AuthAuthenticated) {
             context.goNamed(AppRoutes.home);
-          } else if (state is AuthRegisterSuccess) {
-            context.pushNamed(
-              AppRoutes.personalInfo,
-              extra: state.user,
-            );
+          } else if (state is AuthOnboardingRequired) {
+            openOnboardingStep(context, state.progress);
           }
         },
         child: BlocBuilder<AuthBloc, AuthState>(
@@ -74,7 +107,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   children: [
                     SizedBox(height: 30.h),
                     Text(
-                      'Enter your number',
+                      'Enter your email',
                       style: TextStyle(
                         fontSize: 24.sp,
                         fontWeight: FontWeight.w700,
@@ -83,7 +116,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     SizedBox(height: 24.h),
 
-                    // Phone Input Field
+                    // Email Input Field
                     Container(
                       height: 56.h,
                       decoration: BoxDecoration(
@@ -93,28 +126,21 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: Row(
                         children: [
                           SizedBox(width: 20.w),
-                          SvgPicture.asset(Assets.ngFlag),
-                          SizedBox(width: 12.w),
-                          SvgPicture.asset(Assets.arrowDown),
-
-                          SizedBox(width: 12.w),
-                          Text(
-                            '+234 | ',
-                            style: TextStyle(
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.w500,
-                              color: isDark ? AppColors.darkTextSub : AppColors.grey800,
-                            ),
-                          ),
                           Expanded(
                             child: TextField(
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
-                              focusNode: _phoneFocusScope,
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              autocorrect: false,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) => _handleContinue(),
                               decoration: InputDecoration(
                                 filled: false,
                                 border: InputBorder.none,
-                                hintText: '',
+                                hintText: 'some@email.com',
+                                hintStyle: TextStyle(
+                                  color: isDark ? AppColors.darkTextSub : AppColors.grey400,
+                                ),
                                 contentPadding: EdgeInsets.only(bottom: 2.h),
                               ),
                               style: TextStyle(
@@ -130,18 +156,57 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     SizedBox(height: 16.h),
 
-                     RapidButton(
+                    RapidButton(
                       text: 'Continue',
-                      onPressed: () {
-                        final phone = _phoneController.text.trim();
-                        context.pushNamed(
-                          AppRoutes.phoneAuth,
-                          extra: phone,
-                        );
-                      },
+                      onPressed: _handleContinue,
+                    ),
+                    SizedBox(height: 20.h),
+
+                    // Switch between login and sign-up
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _openEmailForm(login: !_hasRegistered),
+                      child: Text.rich(
+                        TextSpan(
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: isDark ? AppColors.darkTextSub : AppColors.grey800,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: _hasRegistered
+                                  ? "Don't have an account? "
+                                  : 'Already have an account? ',
+                            ),
+                            TextSpan(
+                              text: _hasRegistered ? 'Sign up' : 'Log in',
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
 
-                    SizedBox(height: 32.h),
+                    SizedBox(height: 8.h),
+                    TextButton(
+                      onPressed: () => context.pushNamed(
+                        AppRoutes.resetPassword,
+                        extra: _emailController.text.trim(),
+                      ),
+                      child: Text(
+                        'Forgot password?',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+
+                    SizedBox(height: 16.h),
                     Row(
                       children: [
                         Expanded(
@@ -164,18 +229,6 @@ class _AuthScreenState extends State<AuthScreen> {
                       ],
                     ),
                     SizedBox(height: 32.h),
-
-                    // Use Email
-                    _buildAuthButton(
-                      label: 'Use Email',
-                      onTap: () {
-                        context.pushNamed(AppRoutes.login);
-                      },
-                      backgroundColor: isDark ? AppColors.darkSurface : AppColors.grey100,
-                      textColor: isDark ? AppColors.darkTextPrimary : Colors.black,
-                      isOutline: false,
-                    ),
-                    SizedBox(height: 16.h),
 
                     // Sign in with Apple
                     // _buildAuthButton(
@@ -247,7 +300,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               RapidAuthLoadingOverlay(
                 isVisible: isGoogleLoading,
-                message: 'Authenticating with Google...',
+                message: 'Just a moment...',
               ),
             ],
           ),

@@ -85,7 +85,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                 SizedBox(height: 8.h),
 
                 Text(
-                  "It's helpful to provide a good reason for why the email address is required.",
+                  "We'll send a 6-digit code to confirm this email.",
                   style: TextStyle(
                     fontSize: 14.sp,
                     color: isDark ? AppColors.darkTextSub : AppColors.grey800,

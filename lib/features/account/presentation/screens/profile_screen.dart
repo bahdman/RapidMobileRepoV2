@@ -2,14 +2,15 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flutter_svg/svg.dart';
-import 'package:rapid_app/core/config/app_assets.dart';
+import 'package:go_router/go_router.dart';
+import 'package:rapid_app/core/config/feature_flags.dart';
+import 'package:rapid_app/core/models/api_error.dart';
+import 'package:rapid_app/route_names.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/theme/app_text_styles.dart';
 import 'package:rapid_app/core/widgets/rapid_app_bar.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/services/user_service.dart';
-import 'package:dio/dio.dart';
 import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/core/widgets/user_avatar.dart';
 
@@ -70,6 +71,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _changeEmail() async {
+    final newEmail = await context.pushNamed<String>(AppRoutes.changeEmail);
+    // Only the email changes, so other unsaved edits are kept
+    if (newEmail != null && mounted) {
+      setState(() => _emailCtrl.text = newEmail);
     }
   }
 
@@ -161,6 +170,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       label: 'Email',
                                       controller: _emailCtrl,
                                       keyboardType: TextInputType.emailAddress,
+                                      onChange: FeatureFlags.newAuthApi
+                                          ? _changeEmail
+                                          : null,
                                     )
                                     .animate()
                                     .fadeIn(delay: 200.ms)
@@ -212,6 +224,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String label,
     required TextEditingController controller,
     TextInputType? keyboardType,
+    // When set, the field is read-only and a "Change" button calls this
+    VoidCallback? onChange,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final labelColor = isDark ? AppColors.darkTextSub : const Color(0xFF9CA3AF);
@@ -234,6 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         TextFormField(
           controller: controller,
           keyboardType: keyboardType,
+          readOnly: onChange != null,
           style: TextStyle(
             fontSize: 16.sp,
             fontWeight: FontWeight.w600,
@@ -242,6 +257,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           decoration: InputDecoration(
             filled: true,
             fillColor: fieldBg,
+            suffixIcon: onChange == null
+                ? null
+                : TextButton(onPressed: onChange, child: const Text('Change')),
             contentPadding: EdgeInsets.symmetric(
               horizontal: 20.w,
               vertical: 22.h,
@@ -260,17 +278,5 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  String _getErrorMessage(dynamic e) {
-    if (e is DioException) {
-      final response = e.response;
-      if (response != null && response.data is Map<String, dynamic>) {
-        final map = response.data as Map<String, dynamic>;
-        if (map.containsKey('message') && map['message'] != null) {
-          return map['message'].toString();
-        }
-      }
-      return e.message ?? 'A network error occurred';
-    }
-    return e.toString();
-  }
+  String _getErrorMessage(Object e) => ApiError.from(e).message;
 }

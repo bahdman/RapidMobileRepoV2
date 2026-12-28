@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'device_info_service.dart';
 import 'device_service.dart';
 import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
 
@@ -194,25 +195,16 @@ class PushNotificationService {
         }
       }
 
-      // Log the Firebase Options used to fetch the device token
-      final options = _fcm.app.options;
-      debugPrint('[PushNotificationService] Fetching FCM token with options: '
-          'Project ID: ${options.projectId}, '
-          'Sender ID (Project Number): ${options.messagingSenderId}, '
-          'API Key: ${options.apiKey}, '
-          'App ID: ${options.appId}');
-
       final token = await _fcm.getToken();
       if (token == null || token.isEmpty) {
         debugPrint('[PushNotificationService] FCM token is null or empty.');
         return;
       }
 
-      debugPrint('[PushNotificationService] Registering device token: $token');
-      final platform = Platform.isAndroid ? 2 : 1;
+      debugPrint('[PushNotificationService] Registering device token.');
       final success = await _deviceService.registerPushToken(
         deviceToken: token,
-        platform: platform,
+        platform: devicePlatform,
       );
 
       if (success) {
@@ -226,7 +218,17 @@ class PushNotificationService {
     }
   }
 
-  /// Deactivates device token on the backend (called on logout or push toggle off).
+  /// Drops this install's push token on logout. The backend stops notifications
+  /// when the session ends, and by then the access token no longer works.
+  Future<void> deleteLocalToken() async {
+    try {
+      await _fcm.deleteToken().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('[PushNotificationService] Error deleting push token: $e');
+    }
+  }
+
+  /// Deactivates device token on the backend (called when push is switched off).
   Future<void> deactivateDevice() async {
     try {
       if (Platform.isIOS) {

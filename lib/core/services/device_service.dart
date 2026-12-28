@@ -8,7 +8,7 @@ class DeviceService {
   DeviceService(this._apiService);
 
   /// Registers a push notification token with the backend.
-  /// [platform] is typically 1 for iOS, 2 for Android.
+  /// [platform] is 0 for Android and 1 for iOS.
   Future<bool> registerPushToken({
     required String deviceToken,
     required int platform,

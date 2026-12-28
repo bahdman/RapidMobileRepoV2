@@ -6,9 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rapid_app/core/config/app_assets.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
+import 'package:rapid_app/core/utils/validators.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/widgets/rapid_text_field.dart';
 import 'package:rapid_app/core/widgets/rapid_auth_animation.dart';
+import 'package:rapid_app/features/auth/presentation/auth_navigation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
@@ -17,28 +19,10 @@ import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/route_names.dart';
 
 class CreatePasswordScreen extends StatefulWidget {
-  /// The email address collected from EmailAuthScreen.
-  final String? email;
+  /// The email address being signed up.
+  final String email;
 
-  /// Optional route name to navigate to on Continue (used by CreateAccountScreen flow).
-  final String? nextRoute;
-
-  final String? onboardingToken;
-  final String? firstName;
-  final String? lastName;
-  final String? dob;
-  final bool? acceptTerms;
-
-  const CreatePasswordScreen({
-    super.key,
-    this.email,
-    this.nextRoute,
-    this.onboardingToken,
-    this.firstName,
-    this.lastName,
-    this.dob,
-    this.acceptTerms,
-  });
+  const CreatePasswordScreen({super.key, required this.email});
 
   @override
   State<CreatePasswordScreen> createState() => _CreatePasswordScreenState();
@@ -61,44 +45,19 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
     final password = _passwordController.text;
     final retypePassword = _retypePasswordController.text;
 
-    if (password.length < 8) {
-      showGlobalSnackBar('Password must be at least 8 characters', isError: true);
+    final passwordError = validateNewPassword(password, retypePassword);
+    if (passwordError != null) {
+      showGlobalSnackBar(passwordError, isError: true);
       return;
     }
 
-    if (password != retypePassword) {
-      showGlobalSnackBar('Passwords do not match', isError: true);
-      return;
-    }
-
-    if (widget.onboardingToken != null) {
-      // This is the onboarding flow (from CreateAccountScreen)
-      context.read<AuthBloc>().add(
-            CompleteOnboardingRequested(CompleteOnboardingRequest(
-              onboardingToken: widget.onboardingToken!,
-              firstName: widget.firstName ?? '',
-              lastName: widget.lastName ?? '',
-              dob: widget.dob ?? '',
-              acceptTerms: widget.acceptTerms ?? true,
-              password: password,
-              confirmPassword: retypePassword,
-            )),
-          );
-    } else if (widget.email != null) {
-      // Email sign-up flow: fire CreateEmailAccountRequested
-      context.read<AuthBloc>().add(
-            CreateEmailAccountRequested(CreateEmailAccountRequest(
-              email: widget.email!,
-              password: password,
-              confirmPassword: retypePassword,
-            )),
-          );
-    } else {
-      // Fallback
-      if (widget.nextRoute != null) {
-        context.pushNamed(widget.nextRoute!);
-      }
-    }
+    context.read<AuthBloc>().add(
+          CreateEmailAccountRequested(CreateEmailAccountRequest(
+            email: widget.email,
+            password: password,
+            confirmPassword: retypePassword,
+          )),
+        );
   }
 
   @override
@@ -106,19 +65,22 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
+        if (!isVisibleScreen(context)) return;
         if (state is CreateEmailAccountSuccess) {
-          // Account created — backend auto-sends OTP, go directly to OTP screen
+          // The backend has sent a code; the account exists once it is verified
           context.pushNamed(
             AppRoutes.emailOtp,
             extra: {
               'challengeId': state.response.challengeId,
-              'contact': state.response.email,
+              'contact': widget.email,
             },
           );
         } else if (state is AuthAuthenticated) {
           context.goNamed(AppRoutes.home);
-        } else if (state is AuthError && state.isApiError) {
-          showGlobalSnackBar(state.message, isError: true);
+        } else if (state is AuthOnboardingRequired) {
+          openOnboardingStep(context, state.progress);
+        } else if (state is AuthError) {
+          showAuthError(context, state);
         }
       },
       child: Scaffold(
@@ -178,7 +140,7 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
                       SizedBox(height: 8.h),
 
                       Text(
-                        'At least 8 characters',
+                        newPasswordHint,
                         style: TextStyle(
                           fontSize: 14.sp,
                           color: isDark ? AppColors.darkTextSub : AppColors.grey800,

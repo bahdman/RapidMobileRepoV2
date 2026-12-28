@@ -2,20 +2,38 @@ class ApiConfig {
   static const String baseUrl = 'https://rapidapi.bsite.net';
 
   // Google Auth
-  static const String googleRegister = '/api/GoogleAuth/RegisterAsync';
   static const String googleAcceptTerms = '/api/GoogleAuth/AcceptTermsAsync';
   static const String googleLogin = '/api/GoogleAuth/LoginAsync';
 
   // Registration
   static const String createEmailAccount = '/api/Registration/CreateEmailAccountAsync';
   static const String completeOnboarding = '/api/Registration/CompleteOnboardingAsync';
+  static const String getOnboardingStatus = '/api/Registration/GetOnboardingStatusAsync';
 
   // App Auth
   static const String requestOtp = '/api/AppAuth/RequestOtpAsync';
   static const String verifyOtp = '/api/AppAuth/VerifyOtpAsync';
+  static const String forgotPassword = '/api/AppAuth/ForgotPasswordAsync';
+  static const String resetPassword = '/api/AppAuth/ResetPasswordAsync';
+  static const String changePassword = '/api/AppAuth/ChangePasswordAsync';
   static const String appAuthLogin = '/api/AppAuth/LoginAsync';
   static const String generateAccessToken = '/api/AppAuth/GenerateAccessTokenAsync';
   static const String appAuthLogout = '/api/AppAuth/LogoutAsync';
+
+  /// Endpoints called before the user has a session. A 401 from one of these
+  /// means the sign-in attempt failed, not that a session expired.
+  static const Set<String> signInEndpoints = {
+    googleAcceptTerms,
+    googleLogin,
+    createEmailAccount,
+    completeOnboarding,
+    getOnboardingStatus,
+    requestOtp,
+    verifyOtp,
+    forgotPassword,
+    resetPassword,
+    appAuthLogin,
+  };
 
   static const String login = '/api/v1/vendor/auth/login';
   static const String logout = '/api/v1/vendor/auth/logout';
@@ -70,6 +88,13 @@ class ApiConfig {
   // User Profile
   static const String userProfile = '/api/User/profile';
   static const String updateUserProfile = '/api/User/updateProfile';
+  static const String requestEmailChange = '/api/User/RequestEmailChangeAsync';
+  static const String confirmEmailChange = '/api/User/ConfirmEmailChangeAsync';
+
+  // Sessions
+  static const String getSessions = '/api/Session/GetSessions';
+  static String endSession(String sessionId) => '/api/Session/EndSession/$sessionId';
+  static const String endOtherSessions = '/api/Session/EndOtherSessions';
 
   // Schedules
   static const String createSchedule = '/api/Schedule/CreateSchedule';

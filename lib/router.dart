@@ -15,12 +15,16 @@ import 'package:rapid_app/features/account/presentation/screens/profile_screen.d
 import 'package:rapid_app/features/account/presentation/screens/subscription_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/schedules_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/settings_screen.dart';
+import 'package:rapid_app/features/account/presentation/screens/sessions_screen.dart';
+import 'package:rapid_app/features/account/presentation/screens/change_email_screen.dart';
+import 'package:rapid_app/features/account/presentation/screens/change_password_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/refer_a_friend_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/auth_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/login_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/email_auth_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/create_password_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/email_otp_screen.dart';
+import 'package:rapid_app/features/auth/presentation/screens/reset_password_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/personal_information_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/phone_auth_screen.dart';
 import 'package:rapid_app/features/auth/presentation/screens/phone_otp_screen.dart';
@@ -164,7 +168,13 @@ GoRouter buildRouter(String initialRoute) {
         path: '/${AppRoutes.login}',
         name: AppRoutes.login,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const LoginScreen(),
+        builder: (context, state) {
+          final data = state.extra as Map<String, dynamic>?;
+          return LoginScreen(
+            initialEmail: data?['email'] as String?,
+            startInLogin: data?['startInLogin'] as bool?,
+          );
+        },
       ),
 
       GoRoute(
@@ -179,23 +189,17 @@ GoRouter buildRouter(String initialRoute) {
         name: AppRoutes.createPassword,
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) {
-          final extra = state.extra;
-          if (extra is Map<String, dynamic>) {
-            return CreatePasswordScreen(
-              email: extra['email'] as String?,
-              nextRoute: extra['nextRoute'] as String?,
-              onboardingToken: extra['onboardingToken'] as String?,
-              firstName: extra['firstName'] as String?,
-              lastName: extra['lastName'] as String?,
-              dob: extra['dob'] as String?,
-              acceptTerms: extra['acceptTerms'] as bool?,
-            );
-          } else if (extra is String) {
-            // Backward compatibility: if extra is a plain String, it's a nextRoute
-            return CreatePasswordScreen(nextRoute: extra);
-          }
-          return const CreatePasswordScreen();
+          final data = state.extra as Map<String, dynamic>?;
+          return CreatePasswordScreen(email: data?['email'] as String? ?? '');
         },
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.resetPassword}',
+        name: AppRoutes.resetPassword,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            ResetPasswordScreen(initialEmail: state.extra as String?),
       ),
 
       GoRoute(
@@ -237,8 +241,9 @@ GoRouter buildRouter(String initialRoute) {
         name: AppRoutes.createAccount,
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) {
-          final onboardingToken = state.extra as String?;
-          return CreateAccountScreen(onboardingToken: onboardingToken);
+          return CreateAccountScreen(
+            progress: state.extra as OnboardingProgress,
+          );
         },
       ),
 
@@ -254,8 +259,9 @@ GoRouter buildRouter(String initialRoute) {
         name: AppRoutes.personalInfo,
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) {
-          final user = state.extra as GoogleAuthUser?;
-          return PersonalInformationScreen(user: user);
+          return PersonalInformationScreen(
+            progress: state.extra as OnboardingProgress,
+          );
         },
       ),
 
@@ -358,6 +364,27 @@ GoRouter buildRouter(String initialRoute) {
         name: AppRoutes.settings,
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const SettingsScreen(),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.sessions}',
+        name: AppRoutes.sessions,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const SessionsScreen(),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.changePassword}',
+        name: AppRoutes.changePassword,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const ChangePasswordScreen(),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.changeEmail}',
+        name: AppRoutes.changeEmail,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const ChangeEmailScreen(),
       ),
 
       GoRoute(

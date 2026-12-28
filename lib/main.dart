@@ -12,10 +12,12 @@ import 'package:rapid_app/core/theme/theme_cubit.dart';
 import 'package:rapid_app/core/services/api_service.dart';
 import 'package:rapid_app/core/services/auth_event_bus.dart';
 import 'package:rapid_app/core/services/obd_service.dart';
+import 'package:rapid_app/core/services/device_info_service.dart';
 import 'package:rapid_app/core/services/device_service.dart';
 import 'package:rapid_app/core/services/push_notification_service.dart';
 import 'package:rapid_app/core/services/user_service.dart';
 import 'package:rapid_app/core/services/schedule_service.dart';
+import 'package:rapid_app/core/services/session_service.dart';
 import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
 import 'package:rapid_app/features/notifications/presentation/screens/bloc/notification_bloc.dart';
 import 'package:rapid_app/features/bluetooth/presentation/screens/bloc/bluetooth_bloc.dart';
@@ -44,13 +46,19 @@ void main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final sharedPrefsHelper = SharedPrefsHelper(prefs);
-  final apiService = ApiService(sharedPrefsHelper, prefs);
+  final deviceInfoService = DeviceInfoService(sharedPrefsHelper);
+  final apiService = ApiService(
+    sharedPrefsHelper,
+    prefs,
+    deviceInfo: deviceInfoService,
+  );
   final obdService = ObdService(apiService);
   final obdConnectionService = ObdConnectionService();
   final deviceService = DeviceService(apiService);
   final pushNotificationService = PushNotificationService(deviceService, sharedPrefsHelper);
   final userService = UserService(apiService);
   final scheduleService = ScheduleService(apiService);
+  final sessionService = SessionService(apiService);
 
   // Initialize FCM permissions and listeners (non-blocking)
   unawaited(pushNotificationService.initialize());
@@ -61,7 +69,7 @@ void main() async {
   final router = buildRouter('/${AppRoutes.splash}');
 
   // Auth Dependencies
-  final authRemoteDataSource = AuthRemoteDataSourceImpl(apiService);
+  final authRemoteDataSource = AuthRemoteDataSourceImpl(apiService, deviceInfoService);
   final AuthRepository authRepository = AuthRepositoryImpl(
     authRemoteDataSource,
   );
@@ -78,6 +86,7 @@ void main() async {
         RepositoryProvider.value(value: pushNotificationService),
         RepositoryProvider.value(value: userService),
         RepositoryProvider.value(value: scheduleService),
+        RepositoryProvider.value(value: sessionService),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -122,42 +131,57 @@ class _MainAppState extends State<MainApp> {
   }
 
   void _onAuthEvent(AuthEvent event) {
-    if (event == AuthEvent.sessionExpired) {
-      // Navigate to the auth screen, clearing the entire stack.
-      // GoRouter.go replaces the entire navigation stack.
-      final ctx = rootNavigatorKey.currentContext;
-      if (ctx != null) {
-        GoRouter.of(ctx).go('/${AppRoutes.auth}');
-      }
+    final (title, message) = switch (event) {
+      AuthEvent.sessionExpired => (
+        'Session Expired',
+        'Your session has expired. Please log in again to continue.',
+      ),
+      AuthEvent.sessionEnded => (
+        'Signed Out',
+        'Your session was ended. Please log in again to continue.',
+      ),
+      AuthEvent.termsRequired => (
+        'Accept Our Terms',
+        'Sign in with Google again to accept the terms and continue.',
+      ),
+      AuthEvent.accountDeactivated => (
+        'Account Deactivated',
+        'Your account has been deactivated. Please contact support.',
+      ),
+    };
 
-      // Show a non-blocking dialog on top of the auth screen.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final ctx = rootNavigatorKey.currentContext;
-        if (ctx == null) return;
-        showDialog<void>(
-          context: ctx,
-          barrierDismissible: false,
-          builder: (dialogCtx) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            title: const Text(
-              'Session Expired',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            content: const Text(
-              'Your session has expired. Please log in again to continue.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
-      });
+    // Navigate to the auth screen, clearing the entire stack.
+    // GoRouter.go replaces the entire navigation stack.
+    final ctx = rootNavigatorKey.currentContext;
+    if (ctx != null) {
+      GoRouter.of(ctx).go('/${AppRoutes.auth}');
     }
+
+    // Show a non-blocking dialog on top of the auth screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = rootNavigatorKey.currentContext;
+      if (ctx == null) return;
+      showDialog<void>(
+        context: ctx,
+        barrierDismissible: false,
+        builder: (dialogCtx) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   @override

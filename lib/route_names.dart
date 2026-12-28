@@ -5,6 +5,7 @@ class AppRoutes {
   static const String login = 'login';
   static const String emailAuth = 'email-auth';
   static const String createPassword = 'create-password';
+  static const String resetPassword = 'reset-password';
   static const String emailOtp = 'email-otp';
   static const String phoneAuth = 'phone-auth';
   static const String phoneOtp = 'phone-otp';
@@ -30,5 +31,8 @@ class AppRoutes {
   static const String subscription = 'subscription';
   static const String schedules = 'schedules';
   static const String settings = 'settings';
+  static const String sessions = 'sessions';
+  static const String changePassword = 'change-password';
+  static const String changeEmail = 'change-email';
   static const String refer = 'refer';
 }

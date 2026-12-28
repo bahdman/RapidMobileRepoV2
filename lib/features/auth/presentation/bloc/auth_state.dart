@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:rapid_app/core/models/api_error.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
 
 abstract class AuthState extends Equatable {
@@ -20,20 +21,17 @@ class AuthError extends AuthState {
   /// False for 3rd-party SDK errors like a cancelled Google Sign-In.
   final bool isApiError;
 
-  const AuthError(this.message, {this.isApiError = false});
+  /// An [ApiErrorCode], when the backend sent one.
+  final String? code;
+
+  /// The email the failed request was about, if known.
+  final String? email;
+
+  const AuthError(this.message, {this.isApiError = false, this.code, this.email});
 
   @override
-  List<Object?> get props => [message, isApiError];
+  List<Object?> get props => [message, isApiError, code, email];
 }
-
-class AuthRegisterSuccess extends AuthState {
-  final GoogleAuthUser user;
-  const AuthRegisterSuccess(this.user);
-  @override
-  List<Object?> get props => [user];
-}
-
-class AuthTermsAccepted extends AuthState {}
 
 class CreateEmailAccountSuccess extends AuthState {
   final CreateEmailAccountResponse response;
@@ -53,13 +51,33 @@ class RequestOtpSuccess extends AuthState {
   List<Object?> get props => [response];
 }
 
-class AuthNeedsOnboarding extends AuthState {
-  final String onboardingToken;
+/// The user is known but has steps to finish before they are signed in.
+class AuthOnboardingRequired extends AuthState {
+  final OnboardingProgress progress;
 
-  const AuthNeedsOnboarding(this.onboardingToken);
+  const AuthOnboardingRequired(this.progress);
 
   @override
-  List<Object?> get props => [onboardingToken];
+  List<Object?> get props => [progress];
+}
+
+class PasswordResetCodeSent extends AuthState {
+  final String email;
+
+  const PasswordResetCodeSent(this.email);
+
+  @override
+  List<Object?> get props => [email];
+}
+
+/// The new password is set. The user still has to log in with it.
+class PasswordResetSuccess extends AuthState {
+  final String email;
+
+  const PasswordResetSuccess(this.email);
+
+  @override
+  List<Object?> get props => [email];
 }
 
 class AppAuthLoginSuccess extends AuthState {

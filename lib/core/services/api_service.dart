@@ -5,6 +5,7 @@ import '../config/api_config.dart';
 import '../utils/shared_prefs_helper.dart';
 import 'token_refresh_interceptor.dart';
 import 'cache_service.dart';
+import 'device_info_service.dart';
 
 class ApiService {
   final Dio _dio;
@@ -12,8 +13,11 @@ class ApiService {
   late final MemoryCacheStore memoryCacheStore;
   late final SharedPreferencesCacheStore persistentCacheStore;
 
-  ApiService(this._prefs, SharedPreferences sharedPreferences)
-    : _dio = Dio(
+  ApiService(
+    this._prefs,
+    SharedPreferences sharedPreferences, {
+    DeviceInfoService? deviceInfo,
+  }) : _dio = Dio(
         BaseOptions(
           baseUrl: ApiConfig.baseUrl,
           connectTimeout: const Duration(seconds: 30),
@@ -45,24 +49,31 @@ class ApiService {
         },
       ),
       // 2. Intercept 401s, refresh the token, and retry the original request.
-      TokenRefreshInterceptor(_dio, _prefs),
+      TokenRefreshInterceptor(
+        _dio,
+        _prefs,
+        devicePayload: deviceInfo?.payload,
+        onSessionEnded: clearAllCache,
+      ),
       // 3. HTTP Request Caching Interceptor.
       CacheInterceptor(
         memoryStore: memoryCacheStore,
         persistentStore: persistentCacheStore,
       ),
-      // 4. Log all traffic (after refresh so retried requests are also logged).
-      LogInterceptor(
-        request: true,
-        requestHeader: true,
-        requestBody: true,
-        responseHeader: true,
-        responseBody: true,
-        error: true,
-        logPrint: (Object object) {
-          debugPrint(object.toString());
-        },
-      ),
+      // 4. Log traffic in debug builds only. Bodies can contain passwords and
+      //    tokens, and debugPrint still prints in release builds.
+      if (kDebugMode)
+        LogInterceptor(
+          request: true,
+          requestHeader: false,
+          requestBody: true,
+          responseHeader: false,
+          responseBody: true,
+          error: true,
+          logPrint: (Object object) {
+            debugPrint(object.toString());
+          },
+        ),
     ]);
   }
 

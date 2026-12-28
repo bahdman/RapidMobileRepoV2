@@ -14,6 +14,9 @@ class SharedPrefsHelper {
   static const _accessTokenExpiryKey = 'access_token_expiry';
   static const _refreshTokenExpiryKey = 'refresh_token_expiry';
   static const _userKey = 'user_data';
+  static const _deviceIdKey = 'device_id';
+  static const _onboardingTokenKey = 'onboarding_token';
+  static const _signedInWithGoogleKey = 'signed_in_with_google';
   /// Set to true once the user has completed registration (OTP verified).
   static const _hasRegisteredKey = 'hasRegistered';
 
@@ -112,12 +115,44 @@ class SharedPrefsHelper {
     return _prefs.getString(_userKey);
   }
 
+  /// Identifies this install. Kept after sign-out, so [clearAuth] leaves it.
+  Future<void> saveDeviceId(String id) async {
+    await _prefs.setString(_deviceIdKey, id);
+  }
+
+  String? getDeviceId() {
+    return _prefs.getString(_deviceIdKey);
+  }
+
+  /// Lets an unfinished sign-up continue when the app reopens. Not an access token.
+  Future<void> saveOnboardingToken(String token) async {
+    await _prefs.setString(_onboardingTokenKey, token);
+  }
+
+  String? getOnboardingToken() {
+    return _prefs.getString(_onboardingTokenKey);
+  }
+
+  Future<void> clearOnboardingToken() async {
+    await _prefs.remove(_onboardingTokenKey);
+  }
+
+  Future<void> setSignedInWithGoogle(bool value) async {
+    await _prefs.setBool(_signedInWithGoogleKey, value);
+  }
+
+  /// Google users have no password.
+  bool isSignedInWithGoogle() {
+    return _prefs.getBool(_signedInWithGoogleKey) ?? false;
+  }
+
   Future<void> clearAuth() async {
     await _prefs.remove(_tokenKey);
     await _prefs.remove(_refreshTokenKey);
     await _prefs.remove(_accessTokenExpiryKey);
     await _prefs.remove(_refreshTokenExpiryKey);
     await _prefs.remove(_userKey);
+    await _prefs.remove(_signedInWithGoogleKey);
 
     // Clear all persistent HTTP caches
     try {

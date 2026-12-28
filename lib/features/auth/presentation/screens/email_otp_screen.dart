@@ -10,6 +10,9 @@ import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/widgets/rapid_auth_animation.dart';
 import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/route_names.dart';
+import 'package:rapid_app/core/models/api_error.dart';
+import 'package:rapid_app/features/auth/presentation/auth_constants.dart';
+import 'package:rapid_app/features/auth/presentation/auth_navigation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
@@ -34,7 +37,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   final FocusNode _focusNode = FocusNode();
   
   Timer? _timer;
-  int _countdownSeconds = 30;
+  int _countdownSeconds = otpResendSeconds;
   late String _challengeId;
   bool _isCodeComplete = false;
 
@@ -48,7 +51,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   void _startTimer() {
     _timer?.cancel();
     setState(() {
-      _countdownSeconds = 30;
+      _countdownSeconds = otpResendSeconds;
     });
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
@@ -62,7 +65,10 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
     });
   }
 
-  bool get _isPinComplete => _pinController.text.length == 6;
+  void _clearCode() {
+    _pinController.clear();
+    setState(() => _isCodeComplete = false);
+  }
 
   @override
   void dispose() {
@@ -126,8 +132,9 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
           onTap: () => FocusScope.of(context).unfocus(),
           child: BlocConsumer<AuthBloc, AuthState>(
             listener: (context, state) {
-              if (state is AuthNeedsOnboarding) {
-                context.pushNamed(AppRoutes.createAccount, extra: state.onboardingToken);
+              if (!isVisibleScreen(context)) return;
+              if (state is AuthOnboardingRequired) {
+                openOnboardingStep(context, state.progress);
               } else if (state is AuthAuthenticated) {
                 context.goNamed(AppRoutes.home);
               } else if (state is RequestOtpSuccess) {
@@ -135,9 +142,15 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                 setState(() {
                   _challengeId = state.response.challengeId;
                 });
+                _clearCode();
                 _startTimer();
-              } else if (state is AuthError && state.isApiError) {
-                showGlobalSnackBar(state.message, isError: true);
+              } else if (state is AuthError) {
+                if (state.code == ApiErrorCode.otpExpired ||
+                    state.code == ApiErrorCode.otpAttemptsExceeded) {
+                  // This code can never work, so leave only the resend option
+                  _clearCode();
+                }
+                showAuthError(context, state);
               }
             },
             builder: (context, state) {
@@ -217,6 +230,9 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                                     context.read<AuthBloc>().add(
                                           RequestOtpRequested(RequestOtpRequest(
                                             contact: widget.contact,
+                                            challengeId: _challengeId.isEmpty
+                                                ? null
+                                                : _challengeId,
                                           )),
                                         );
                                   },
@@ -257,7 +273,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                   ),
                   RapidAuthLoadingOverlay(
                     isVisible: state is AuthLoading,
-                    message: 'Verifying code...',
+                    message: 'Just a moment...',
                   ),
                 ],
               );

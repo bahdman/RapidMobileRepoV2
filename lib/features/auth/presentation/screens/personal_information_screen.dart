@@ -7,15 +7,16 @@ import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/widgets/rapid_text_field.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
+import 'package:rapid_app/features/auth/presentation/auth_navigation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
-import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/route_names.dart';
 
 class PersonalInformationScreen extends StatefulWidget {
-  final GoogleAuthUser? user;
-  const PersonalInformationScreen({super.key, this.user});
+  /// Holds the onboarding token and the name from Google.
+  final OnboardingProgress progress;
+  const PersonalInformationScreen({super.key, required this.progress});
 
   @override
   State<PersonalInformationScreen> createState() =>
@@ -31,10 +32,10 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
   void initState() {
     super.initState();
     _firstNameController = TextEditingController(
-      text: widget.user?.firstName ?? 'Timothy',
+      text: widget.progress.firstName,
     );
     _lastNameController = TextEditingController(
-      text: widget.user?.lastName ?? 'Oke',
+      text: widget.progress.lastName,
     );
   }
 
@@ -50,10 +51,12 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
+        if (!isVisibleScreen(context)) return;
         if (state is AuthAuthenticated) {
-          context.pushNamed(AppRoutes.accountSuccess);
-        } else if (state is AuthError && state.isApiError) {
-          showGlobalSnackBar(state.message, isError: true);
+          // Replaces the sign-in screens, so Back cannot return to them
+          context.goNamed(AppRoutes.accountSuccess);
+        } else if (state is AuthError) {
+          showAuthError(context, state);
         }
       },
       child: Scaffold(
@@ -204,18 +207,13 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
                       isLoading: isLoading,
                       onPressed: _agreedToTerms
                           ? () {
-                              if (widget.user != null) {
-                                // For Google Users
-                                context.read<AuthBloc>().add(
-                                      TermsAccepted(
-                                        userId: widget.user!.id,
-                                        acceptTerms: true,
-                                      ),
-                                    );
-                              } else {
-                                // Default navigation for manual flow
-                                context.pushNamed(AppRoutes.accountSuccess);
-                              }
+                              context.read<AuthBloc>().add(
+                                    TermsAccepted(
+                                      onboardingToken:
+                                          widget.progress.onboardingToken ?? '',
+                                      acceptTerms: true,
+                                    ),
+                                  );
                             }
                           : null,
                     ),

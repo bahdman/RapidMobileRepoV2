@@ -8,9 +8,11 @@ import 'package:go_router/go_router.dart';
 import 'package:rapid_app/core/config/app_assets.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
+import 'package:rapid_app/core/utils/validators.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/widgets/rapid_text_field.dart';
 import 'package:rapid_app/core/widgets/rapid_auth_animation.dart';
+import 'package:rapid_app/features/auth/presentation/auth_navigation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
@@ -19,7 +21,14 @@ import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/route_names.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Email already typed on the first screen.
+  final String? initialEmail;
+
+  /// Which form to open. When null, it depends on whether this device has
+  /// been used with an account before.
+  final bool? startInLogin;
+
+  const LoginScreen({super.key, this.initialEmail, this.startInLogin});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -45,7 +54,8 @@ class _LoginScreenState extends State<LoginScreen>
     // Show Login first if the user has previously completed sign-up,
     // otherwise default to Sign Up.
     final prefs = context.read<SharedPrefsHelper>();
-    _isLogin = prefs.hasRegistered();
+    _isLogin = widget.startInLogin ?? prefs.hasRegistered();
+    _emailController.text = widget.initialEmail ?? '';
 
     _switchController = AnimationController(
       vsync: this,
@@ -72,7 +82,6 @@ class _LoginScreenState extends State<LoginScreen>
     await _switchController.reverse();
     setState(() {
       _isLogin = !_isLogin;
-      _emailController.clear();
       _passwordController.clear();
     });
     await _switchController.forward();
@@ -83,13 +92,9 @@ class _LoginScreenState extends State<LoginScreen>
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
-    if (email.isEmpty) {
-      showGlobalSnackBar('Please enter your email address', isError: true);
-      return;
-    }
-    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+');
-    if (!emailRegex.hasMatch(email)) {
-      showGlobalSnackBar('Please enter a valid email address', isError: true);
+    final emailError = validateEmail(email);
+    if (emailError != null) {
+      showGlobalSnackBar(emailError, isError: true);
       return;
     }
     if (password.isEmpty) {
@@ -104,17 +109,33 @@ class _LoginScreenState extends State<LoginScreen>
         );
   }
 
+  void _handleForgotPassword() {
+    context.pushNamed(
+      AppRoutes.resetPassword,
+      extra: _emailController.text.trim(),
+    );
+  }
+
+  /// Signs in without the password.
+  void _handleCodeLogin() {
+    final email = _emailController.text.trim();
+    final emailError = validateEmail(email);
+    if (emailError != null) {
+      showGlobalSnackBar(emailError, isError: true);
+      return;
+    }
+    context.read<AuthBloc>().add(
+          RequestOtpRequested(RequestOtpRequest(contact: email)),
+        );
+  }
+
   // ── Sign-up handler ──
   void _handleSignUp() {
     final email = _emailController.text.trim();
 
-    if (email.isEmpty) {
-      showGlobalSnackBar('Please enter your email address', isError: true);
-      return;
-    }
-    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+');
-    if (!emailRegex.hasMatch(email)) {
-      showGlobalSnackBar('Please enter a valid email address', isError: true);
+    final emailError = validateEmail(email);
+    if (emailError != null) {
+      showGlobalSnackBar(emailError, isError: true);
       return;
     }
 
@@ -129,10 +150,21 @@ class _LoginScreenState extends State<LoginScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
+        if (!isVisibleScreen(context)) return;
         if (state is AuthAuthenticated) {
           context.goNamed(AppRoutes.home);
-        } else if (state is AuthError && state.isApiError) {
-          showGlobalSnackBar(state.message, isError: true);
+        } else if (state is AuthOnboardingRequired) {
+          openOnboardingStep(context, state.progress);
+        } else if (state is RequestOtpSuccess) {
+          context.pushNamed(
+            AppRoutes.emailOtp,
+            extra: {
+              'challengeId': state.response.challengeId,
+              'contact': _emailController.text.trim(),
+            },
+          );
+        } else if (state is AuthError) {
+          showAuthError(context, state);
         }
       },
       child: BlocBuilder<AuthBloc, AuthState>(
@@ -185,7 +217,7 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
                     RapidAuthLoadingOverlay(
                       isVisible: isLoading,
-                      message: 'Signing you in...',
+                      message: 'Just a moment...',
                     ),
                   ],
                 ),
@@ -264,14 +296,28 @@ class _LoginScreenState extends State<LoginScreen>
           backgroundColor: AppColors.primaryTxtFieldBg,
           inactiveBorderColor: Colors.transparent,
         ),
-        SizedBox(height: 36.h),
+        Align(
+          alignment: Alignment.centerRight,
+          child: _buildLink(
+            'Forgot password?',
+            isLoading ? null : _handleForgotPassword,
+          ),
+        ),
+        SizedBox(height: 16.h),
 
         RapidButton(
           text: 'Sign in',
           isLoading: isLoading,
           onPressed: isLoading ? null : _handleLogin,
         ),
-        SizedBox(height: 24.h),
+        SizedBox(height: 8.h),
+        Center(
+          child: _buildLink(
+            'Email me a code instead',
+            isLoading ? null : _handleCodeLogin,
+          ),
+        ),
+        SizedBox(height: 8.h),
 
         // Toggle to sign up
         Center(
@@ -302,6 +348,20 @@ class _LoginScreenState extends State<LoginScreen>
     ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.04, end: 0);
   }
 
+  Widget _buildLink(String text, VoidCallback? onPressed) {
+    return TextButton(
+      onPressed: onPressed,
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 14.sp,
+          color: AppColors.primary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   // ── Sign-up content ────────────────────────────────────────
   Widget _buildSignUpContent() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -324,7 +384,7 @@ class _LoginScreenState extends State<LoginScreen>
         SizedBox(height: 8.h),
 
         Text(
-          "It's helpful to provide a good reason for why the email address is required.",
+          "We'll send a 6-digit code to confirm this email.",
           style: TextStyle(
             fontSize: 14.sp,
             color: isDark ? AppColors.darkTextSub : AppColors.grey800,

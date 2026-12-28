@@ -1,16 +1,20 @@
 import 'package:rapid_app/core/config/api_config.dart';
+import 'package:rapid_app/core/models/api_error.dart';
 import 'package:rapid_app/core/models/api_response.dart';
 import 'package:rapid_app/core/services/api_service.dart';
+import 'package:rapid_app/core/services/device_info_service.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
 
 abstract class AuthRemoteDataSource {
-  Future<ApiResponse<GoogleAuthUser>> googleRegister(String token);
-  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String userId, bool acceptTerms);
+  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, bool acceptTerms);
   Future<ApiResponse<GoogleLoginData>> googleLogin(String token);
   Future<ApiResponse<CreateEmailAccountResponse>> createEmailAccount(CreateEmailAccountRequest request);
   Future<ApiResponse<CompleteOnboardingResponse>> completeOnboarding(CompleteOnboardingRequest request);
+  Future<ApiResponse<OnboardingProgress>> getOnboardingStatus(String onboardingToken);
   Future<ApiResponse<RequestOtpResponse>> requestOtp(RequestOtpRequest request);
   Future<ApiResponse<VerifyOtpResponse>> verifyOtp(VerifyOtpRequest request);
+  Future<void> forgotPassword(String email);
+  Future<void> resetPassword(ResetPasswordRequest request);
   Future<ApiResponse<AppAuthLoginResponse>> appAuthLogin(AppAuthLoginRequest request);
   Future<ApiResponse<GenerateAccessTokenResponse>> generateAccessToken(GenerateAccessTokenRequest request);
   Future<ApiResponse<bool>> logout(LogoutRequest request);
@@ -18,29 +22,22 @@ abstract class AuthRemoteDataSource {
 
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   final ApiService _apiService;
+  final DeviceInfoService _deviceInfo;
 
-  AuthRemoteDataSourceImpl(this._apiService);
+  AuthRemoteDataSourceImpl(this._apiService, this._deviceInfo);
 
-  @override
-  Future<ApiResponse<GoogleAuthUser>> googleRegister(String token) async {
-    final response = await _apiService.post(
-      ApiConfig.googleRegister,
-      data: {'token': token},
-    );
-    return ApiResponse<GoogleAuthUser>.fromJson(
-      response.data as Map<String, dynamic>,
-      (json) => GoogleAuthUser.fromJson(json as Map<String, dynamic>),
-    );
-  }
+  /// Adds the device details, which go with every request that returns tokens.
+  Future<Map<String, dynamic>> _withDevice(Map<String, dynamic> body) async =>
+      {...body, ...await _deviceInfo.payload()};
 
   @override
-  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String userId, bool acceptTerms) async {
+  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, bool acceptTerms) async {
     final response = await _apiService.post(
       ApiConfig.googleAcceptTerms,
-      data: {
-        'userId': userId,
+      data: await _withDevice({
+        'onboardingToken': onboardingToken,
         'acceptTerms': acceptTerms,
-      },
+      }),
     );
     return ApiResponse<GoogleTermsData>.fromJson(
       response.data as Map<String, dynamic>,
@@ -52,7 +49,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<ApiResponse<GoogleLoginData>> googleLogin(String token) async {
     final response = await _apiService.post(
       ApiConfig.googleLogin,
-      data: {'token': token},
+      data: await _withDevice({'token': token}),
     );
     return ApiResponse<GoogleLoginData>.fromJson(
       response.data as Map<String, dynamic>,
@@ -76,11 +73,23 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<ApiResponse<CompleteOnboardingResponse>> completeOnboarding(CompleteOnboardingRequest request) async {
     final response = await _apiService.post(
       ApiConfig.completeOnboarding,
-      data: request.toJson(),
+      data: await _withDevice(request.toJson()),
     );
     return ApiResponse<CompleteOnboardingResponse>.fromJson(
       response.data as Map<String, dynamic>,
       (json) => CompleteOnboardingResponse.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<ApiResponse<OnboardingProgress>> getOnboardingStatus(String onboardingToken) async {
+    final response = await _apiService.post(
+      ApiConfig.getOnboardingStatus,
+      data: {'onboardingToken': onboardingToken},
+    );
+    return ApiResponse<OnboardingProgress>.fromJson(
+      response.data as Map<String, dynamic>,
+      (json) => OnboardingProgress.fromJson(json as Map<String, dynamic>),
     );
   }
 
@@ -100,7 +109,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<ApiResponse<VerifyOtpResponse>> verifyOtp(VerifyOtpRequest request) async {
     final response = await _apiService.post(
       ApiConfig.verifyOtp,
-      data: request.toJson(),
+      data: await _withDevice(request.toJson()),
     );
     return ApiResponse<VerifyOtpResponse>.fromJson(
       response.data as Map<String, dynamic>,
@@ -109,10 +118,24 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
+  Future<void> forgotPassword(String email) async {
+    ensureSuccess(
+      await _apiService.post(ApiConfig.forgotPassword, data: {'email': email}),
+    );
+  }
+
+  @override
+  Future<void> resetPassword(ResetPasswordRequest request) async {
+    ensureSuccess(
+      await _apiService.post(ApiConfig.resetPassword, data: request.toJson()),
+    );
+  }
+
+  @override
   Future<ApiResponse<AppAuthLoginResponse>> appAuthLogin(AppAuthLoginRequest request) async {
     final response = await _apiService.post(
       ApiConfig.appAuthLogin,
-      data: request.toJson(),
+      data: await _withDevice(request.toJson()),
     );
     return ApiResponse<AppAuthLoginResponse>.fromJson(
       response.data as Map<String, dynamic>,
@@ -124,7 +147,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<ApiResponse<GenerateAccessTokenResponse>> generateAccessToken(GenerateAccessTokenRequest request) async {
     final response = await _apiService.post(
       ApiConfig.generateAccessToken,
-      data: request.toJson(),
+      data: await _withDevice(request.toJson()),
     );
     return ApiResponse<GenerateAccessTokenResponse>.fromJson(
       response.data as Map<String, dynamic>,
