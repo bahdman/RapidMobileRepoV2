@@ -9,60 +9,93 @@ import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
 /// The backend's platform numbers, for sign-in and push registration alike.
 int get devicePlatform => Platform.isIOS ? 1 : 0;
 
+/// What the phone says about itself. [vendorId] is only set on iOS.
+typedef PhoneDetails = ({String name, String osVersion, String? vendorId});
+
 /// Collects the `device` object sent with every request that returns tokens.
 class DeviceInfoService {
   final SharedPrefsHelper _prefs;
+  final Future<PhoneDetails> Function() _readPhone;
+  final Future<String> Function() _readAppVersion;
   Future<Map<String, dynamic>>? _device;
 
-  DeviceInfoService(this._prefs);
+  DeviceInfoService(
+    this._prefs, {
+    @visibleForTesting Future<PhoneDetails> Function()? readPhone,
+    @visibleForTesting Future<String> Function()? readAppVersion,
+  }) : _readPhone = readPhone ?? _phoneDetails,
+       _readAppVersion = readAppVersion ?? _appVersion;
 
-  /// Returns `{'device': {...}}`, or an empty map when the details cannot be
-  /// read. They are optional, so this must never stop someone signing in.
-  Future<Map<String, dynamic>> payload() async {
-    try {
-      return {'device': await (_device ??= _collect())};
-    } catch (e) {
-      _device = null;
-      debugPrint('[DeviceInfoService] Could not read device details: $e');
-      return const {};
-    }
-  }
+  /// Returns `{'device': {...}}`. The backend refuses a sign-in without
+  /// `deviceId`, so that is always there. Details that cannot be read are left
+  /// out and tried again next time.
+  Future<Map<String, dynamic>> payload() async => {
+    'device': await (_device ??= _collect()),
+  };
 
   Future<Map<String, dynamic>> _collect() async {
-    final plugin = DeviceInfoPlugin();
-    final app = await PackageInfo.fromPlatform();
-
-    final String name;
-    final String osVersion;
-    String? vendorId;
-    if (Platform.isIOS) {
-      final info = await plugin.iosInfo;
-      name = info.modelName;
-      osVersion = info.systemVersion;
-      vendorId = info.identifierForVendor;
-    } else {
-      final info = await plugin.androidInfo;
-      name = androidDeviceName(info.manufacturer, info.model);
-      osVersion = info.version.release;
-    }
+    final phone = await _tryRead(_readPhone);
+    final appVersion = await _tryRead(_readAppVersion);
+    if (phone == null || appVersion == null) _device = null;
 
     return {
-      'deviceId': await _deviceId(vendorId),
-      'deviceName': shorten(name, 200),
+      'deviceId': await _deviceId(phone?.vendorId),
       'platform': devicePlatform,
-      'osVersion': shorten(osVersion, 50),
-      'appVersion': shorten(app.version, 50),
+      if (phone != null) ...{
+        'deviceName': shorten(phone.name, 200),
+        'osVersion': shorten(phone.osVersion, 50),
+      },
+      if (appVersion != null) 'appVersion': shorten(appVersion, 50),
     };
   }
 
-  /// One ID per install. On iOS the vendor ID is used for a new install, and a
-  /// saved ID is dropped if it came from another phone's backup.
+  Future<T?> _tryRead<T extends Object>(Future<T> Function() read) async {
+    try {
+      return await read();
+    } catch (e) {
+      debugPrint('[DeviceInfoService] Could not read device details: $e');
+      return null;
+    }
+  }
+
+  /// One ID per install, kept after logout. A new ID sends the user a "new
+  /// device" email, so it is replaced only when it came from another iPhone's
+  /// backup. That shows as a different vendor ID. Android backups leave it out.
   Future<String> _deviceId(String? vendorId) async {
-    final saved = _prefs.getDeviceId();
-    if (saved != null && (vendorId == null || saved == vendorId)) return saved;
-    final id = vendorId ?? randomUuid();
-    await _prefs.saveDeviceId(id);
+    final savedVendorId = _prefs.getDeviceVendorId();
+    final isFromAnotherPhone =
+        vendorId != null && savedVendorId != null && vendorId != savedVendorId;
+
+    var id = _prefs.getDeviceId();
+    if (id == null || id.isEmpty || isFromAnotherPhone) {
+      id = randomUuid();
+      await _prefs.saveDeviceId(id);
+    }
+    if (vendorId != null && vendorId != savedVendorId) {
+      await _prefs.saveDeviceVendorId(vendorId);
+    }
     return id;
+  }
+
+  static Future<String> _appVersion() async =>
+      (await PackageInfo.fromPlatform()).version;
+
+  static Future<PhoneDetails> _phoneDetails() async {
+    final plugin = DeviceInfoPlugin();
+    if (Platform.isIOS) {
+      final info = await plugin.iosInfo;
+      return (
+        name: info.modelName,
+        osVersion: info.systemVersion,
+        vendorId: info.identifierForVendor,
+      );
+    }
+    final info = await plugin.androidInfo;
+    return (
+      name: androidDeviceName(info.manufacturer, info.model),
+      osVersion: info.version.release,
+      vendorId: null,
+    );
   }
 }
 

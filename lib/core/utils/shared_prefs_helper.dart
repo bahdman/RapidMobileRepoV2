@@ -15,6 +15,7 @@ class SharedPrefsHelper {
   static const _refreshTokenExpiryKey = 'refresh_token_expiry';
   static const _userKey = 'user_data';
   static const _deviceIdKey = 'device_id';
+  static const _deviceVendorIdKey = 'device_vendor_id';
   static const _onboardingTokenKey = 'onboarding_token';
   static const _signedInWithGoogleKey = 'signed_in_with_google';
   /// Set to true once the user has completed registration (OTP verified).
@@ -122,6 +123,15 @@ class SharedPrefsHelper {
 
   String? getDeviceId() {
     return _prefs.getString(_deviceIdKey);
+  }
+
+  /// The iPhone the device ID was created on.
+  Future<void> saveDeviceVendorId(String id) async {
+    await _prefs.setString(_deviceVendorIdKey, id);
+  }
+
+  String? getDeviceVendorId() {
+    return _prefs.getString(_deviceVendorIdKey);
   }
 
   /// Lets an unfinished sign-up continue when the app reopens. Not an access token.

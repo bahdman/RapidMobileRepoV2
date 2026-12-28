@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
-import 'package:rapid_app/core/config/feature_flags.dart';
 import 'package:rapid_app/core/models/api_error.dart';
 import 'package:rapid_app/route_names.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
@@ -170,9 +169,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       label: 'Email',
                                       controller: _emailCtrl,
                                       keyboardType: TextInputType.emailAddress,
-                                      onChange: FeatureFlags.newAuthApi
-                                          ? _changeEmail
-                                          : null,
+                                      onChange: _changeEmail,
                                     )
                                     .animate()
                                     .fadeIn(delay: 200.ms)

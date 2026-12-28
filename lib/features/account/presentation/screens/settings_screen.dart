@@ -6,7 +6,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rapid_app/core/config/app_assets.dart';
-import 'package:rapid_app/core/config/feature_flags.dart';
 import 'package:rapid_app/route_names.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/theme/app_text_styles.dart';
@@ -163,24 +162,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SizedBox(height: 32.h),
 
             // Security Section. Google users have no password to change.
-            if (_hasPassword || FeatureFlags.newAuthApi) ...[
-              _buildSectionHeader(icon: Assets.settingsPrivacy, title: 'SECURITY'),
-              _buildSettingsGroup([
-                if (_hasPassword)
-                  _buildLinkRow(
-                    title: 'Change password',
-                    onTap: () => context.pushNamed(AppRoutes.changePassword),
-                    showDivider: FeatureFlags.newAuthApi,
-                  ),
-                if (FeatureFlags.newAuthApi)
-                  _buildLinkRow(
-                    title: 'Devices & sessions',
-                    onTap: () => context.pushNamed(AppRoutes.sessions),
-                    showDivider: false,
-                  ),
-              ]),
-              SizedBox(height: 32.h),
-            ],
+            _buildSectionHeader(icon: Assets.settingsPrivacy, title: 'SECURITY'),
+            _buildSettingsGroup([
+              if (_hasPassword)
+                _buildLinkRow(
+                  title: 'Change password',
+                  onTap: () => context.pushNamed(AppRoutes.changePassword),
+                ),
+              _buildLinkRow(
+                title: 'Devices & sessions',
+                onTap: () => context.pushNamed(AppRoutes.sessions),
+                showDivider: false,
+              ),
+            ]),
+
+            SizedBox(height: 32.h),
 
             // Appearance Section
             _buildSectionHeader(

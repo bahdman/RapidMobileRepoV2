@@ -261,6 +261,7 @@ void main() {
     );
     expect(find.text('Dark Mode'), findsOneWidget);
     expect(find.text('Change password'), findsNothing);
+    expect(find.text('Devices & sessions'), findsOneWidget);
   });
 
   for (final google in [false, true]) {

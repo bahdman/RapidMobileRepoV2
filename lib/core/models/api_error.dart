@@ -6,6 +6,8 @@ abstract final class ApiErrorCode {
   // Sign-in and onboarding
   static const onboardingIncomplete = 'ONBOARDING_INCOMPLETE';
   static const onboardingTokenInvalid = 'ONBOARDING_TOKEN_INVALID';
+  /// The app did not send a device ID. Never expected.
+  static const deviceRequired = 'DEVICE_REQUIRED';
   static const invalidCredentials = 'INVALID_CREDENTIALS';
   static const emailExists = 'EMAIL_EXISTS';
   static const accountNotFound = 'ACCOUNT_NOT_FOUND';
@@ -41,6 +43,8 @@ abstract final class ApiErrorCode {
 const Map<String, String> _messages = {
   ApiErrorCode.onboardingTokenInvalid:
       'Your sign-up session expired. Log in to continue.',
+  ApiErrorCode.deviceRequired:
+      "We couldn't sign you in. Update the app and try again.",
   ApiErrorCode.invalidCredentials: 'Wrong email or password.',
   ApiErrorCode.emailExists: 'You already have an account. Log in instead.',
   ApiErrorCode.accountNotFound:
