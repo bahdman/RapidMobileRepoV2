@@ -259,10 +259,13 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                               isLoading: state is AuthLoading,
                               onPressed: () {
                                 context.read<AuthBloc>().add(
-                                      VerifyOtpRequested(VerifyOtpRequest(
-                                        challengeId: _challengeId,
-                                        otp: _pinController.text,
-                                      )),
+                                      VerifyOtpRequested(
+                                        VerifyOtpRequest(
+                                          challengeId: _challengeId,
+                                          otp: _pinController.text,
+                                        ),
+                                        email: widget.contact,
+                                      ),
                                     );
                               },
                             ),

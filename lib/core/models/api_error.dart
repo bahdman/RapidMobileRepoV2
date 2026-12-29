@@ -18,6 +18,11 @@ abstract final class ApiErrorCode {
   static const googleEmailNotVerified = 'GOOGLE_EMAIL_NOT_VERIFIED';
   static const googleTokenInvalid = 'GOOGLE_TOKEN_INVALID';
   static const googleAccountConflict = 'GOOGLE_ACCOUNT_CONFLICT';
+  /// The backend could not reach Google. Temporary, so offer another try.
+  static const googleUnavailable = 'GOOGLE_UNAVAILABLE';
+  static const dobRequired = 'DOB_REQUIRED';
+  static const dobInvalid = 'DOB_INVALID';
+  static const underAge = 'UNDER_AGE';
 
   // One-time codes
   static const otpInvalid = 'OTP_INVALID';
@@ -60,6 +65,10 @@ const Map<String, String> _messages = {
   ApiErrorCode.googleTokenInvalid: 'Google sign-in expired. Please try again.',
   ApiErrorCode.googleAccountConflict:
       "This Google account doesn't match the one on record. Please contact support.",
+  ApiErrorCode.googleUnavailable: 'Google sign-in is unavailable right now',
+  ApiErrorCode.dobRequired: 'Enter your date of birth',
+  ApiErrorCode.dobInvalid: 'Enter a valid date of birth',
+  ApiErrorCode.underAge: 'You must be 18 or over to use RAPID',
   ApiErrorCode.otpInvalid: 'That code is wrong or already used. Check it, or request a new one.',
   ApiErrorCode.otpExpired: 'That code has expired. Request a new one.',
   ApiErrorCode.otpAttemptsExceeded:

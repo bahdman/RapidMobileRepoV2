@@ -149,7 +149,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      final termsResponse = await _authRepository.acceptGoogleTerms(event.onboardingToken, event.acceptTerms);
+      final termsResponse = await _authRepository.acceptGoogleTerms(event.onboardingToken, event.dob, event.acceptTerms);
       if (termsResponse.data != null && termsResponse.data!.authCredentials != null) {
         final data = termsResponse.data!;
         final credentials = data.authCredentials!;
@@ -251,7 +251,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(const AuthError('Failed to verify OTP: no data returned.', isApiError: true));
       }
     } catch (e, stackTrace) {
-      await _handleError(e, stackTrace, emit);
+      await _handleError(e, stackTrace, emit, email: event.email);
     }
   }
 

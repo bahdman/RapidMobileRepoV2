@@ -5,7 +5,12 @@ final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey = GlobalKey<Scaffol
 String? _lastMessage;
 DateTime? _lastShownTime;
 
-void showGlobalSnackBar(String message, {bool isError = false}) {
+/// With [onRetry], the message has a "Try again" button and stays longer.
+void showGlobalSnackBar(
+  String message, {
+  bool isError = false,
+  VoidCallback? onRetry,
+}) {
   if (message.isEmpty) return;
   
   final now = DateTime.now();
@@ -30,7 +35,16 @@ void showGlobalSnackBar(String message, {bool isError = false}) {
       ),
       backgroundColor: isError ? Colors.red : Colors.green,
       behavior: SnackBarBehavior.floating,
-      duration: const Duration(seconds: 3),
+      duration: Duration(seconds: onRetry == null ? 3 : 8),
+      // Otherwise a message with a button stays until it is dismissed
+      persist: false,
+      action: onRetry == null
+          ? null
+          : SnackBarAction(
+              label: 'Try again',
+              textColor: Colors.white,
+              onPressed: onRetry,
+            ),
     ),
   );
 }

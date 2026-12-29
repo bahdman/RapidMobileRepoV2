@@ -147,7 +147,7 @@ void main() {
     final api = _RecordingApi();
     final source = AuthRemoteDataSourceImpl(api, _FakeDeviceInfo());
     await source.googleLogin('t');
-    await source.acceptGoogleTerms('token', true);
+    await source.acceptGoogleTerms('token', '1995-04-12', true);
     await source.appAuthLogin(AppAuthLoginRequest(email: 'e', password: 'p'));
     await source.verifyOtp(VerifyOtpRequest(challengeId: 'c', otp: '1'));
     await source.generateAccessToken(
@@ -179,6 +179,7 @@ void main() {
     expect(api.bodies[ApiConfig.requestOtp], {'contact': 'e'});
     expect(api.bodies[ApiConfig.googleAcceptTerms], {
       'onboardingToken': 'token',
+      'dob': '1995-04-12',
       'acceptTerms': true,
       'device': 'details',
     });

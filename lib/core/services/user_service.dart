@@ -126,7 +126,8 @@ class UserService {
   }
 
   /// Updates the user profile. [email] must be the current one; a new email has
-  /// to be confirmed with [requestEmailChange] first.
+  /// to be confirmed with [requestEmailChange] first. The saved names are
+  /// replaced, so an empty [lastName] clears it; only Google users can do that.
   Future<UserProfile?> updateUserProfile({
     required String email,
     required String firstName,
@@ -139,7 +140,7 @@ class UserService {
         data: {
           'email': email,
           'firstName': firstName,
-          'lastName': lastName,
+          if (lastName.isNotEmpty) 'lastName': lastName,
           'phoneNumber': phoneNumber,
         },
       );

@@ -2,19 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
-import 'package:rapid_app/core/config/app_assets.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/widgets/rapid_auth_animation.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
-import 'package:rapid_app/core/widgets/rapid_date_picker.dart';
 import 'package:rapid_app/core/widgets/rapid_text_field.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
 import 'package:rapid_app/features/auth/presentation/auth_navigation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
+import 'package:rapid_app/features/auth/presentation/widgets/date_of_birth_field.dart';
 import 'package:rapid_app/route_names.dart';
 
 class CreateAccountScreen extends StatefulWidget {
@@ -36,10 +34,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   );
   bool _agreedToTerms = false;
 
-  // Date of birth
-  int? _selectedMonth;
-  int? _selectedDay;
-  int? _selectedYear;
+  DateTime? _dateOfBirth;
 
   void _unfocus() {
     FocusScope.of(context).unfocus();
@@ -48,9 +43,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   bool get _isFormComplete =>
       _firstNameController.text.trim().isNotEmpty &&
       _lastNameController.text.trim().isNotEmpty &&
-      _selectedMonth != null &&
-      _selectedDay != null &&
-      _selectedYear != null &&
+      _dateOfBirth != null &&
       _agreedToTerms;
 
   @override
@@ -69,9 +62,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
   void _handleContinue() {
     _unfocus();
-    final month = _selectedMonth.toString().padLeft(2, '0');
-    final day = _selectedDay.toString().padLeft(2, '0');
-    final dob = '${_selectedYear!}-$month-$day';
     final firstName = _firstNameController.text.trim();
     final lastName = _lastNameController.text.trim();
 
@@ -81,69 +71,10 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           onboardingToken: widget.progress.onboardingToken ?? '',
           firstName: firstName,
           lastName: lastName,
-          dob: dob,
+          dob: formatDob(_dateOfBirth!),
           acceptTerms: _agreedToTerms,
         ),
       ),
-    );
-  }
-
-  void _showDatePicker() {
-    _unfocus();
-    final now = DateTime.now();
-    final pickerKey = GlobalKey<RapidDatePickerState>();
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Color(0xffF7F7F7),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
-      ),
-      builder: (context) {
-        return Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).padding.bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Handle bar
-              Container(
-                margin: EdgeInsets.only(top: 12.h),
-                width: 40.w,
-                height: 4.h,
-                decoration: BoxDecoration(
-                  color: AppColors.grey200,
-                  borderRadius: BorderRadius.circular(2.r),
-                ),
-              ),
-              SizedBox(height: 8.h),
-              RapidDatePicker(
-                key: pickerKey,
-                initialMonth: _selectedMonth ?? now.month,
-                initialDay: _selectedDay ?? now.day,
-                initialYear: _selectedYear ?? (now.year - 18),
-                maxYear: now.year,
-              ),
-              Padding(
-                padding: EdgeInsets.only(left: 24.w, right: 24.w, bottom: 24.h),
-                child: RapidButton(
-                  text: 'Confirm',
-                  onPressed: () {
-                    final date = pickerKey.currentState!.selectedDate;
-                    setState(() {
-                      _selectedMonth = date.month;
-                      _selectedDay = date.day;
-                      _selectedYear = date.year;
-                    });
-                    Navigator.of(context).pop();
-                  },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 
@@ -239,32 +170,10 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                         SizedBox(height: 24.h),
 
                         // Date of Birth Pickers
-                        GestureDetector(
-                          onTap: _showDatePicker,
-                          child: Row(
-                            children: [
-                              _buildDateChip(
-                                label: _selectedMonth != null
-                                    ? _selectedMonth.toString().padLeft(2, '0')
-                                    : 'MM',
-                                isSelected: _selectedMonth != null,
-                              ),
-                              SizedBox(width: 12.w),
-                              _buildDateChip(
-                                label: _selectedDay != null
-                                    ? _selectedDay.toString().padLeft(2, '0')
-                                    : 'DD',
-                                isSelected: _selectedDay != null,
-                              ),
-                              SizedBox(width: 12.w),
-                              _buildDateChip(
-                                label: _selectedYear != null
-                                    ? _selectedYear.toString()
-                                    : 'YYYY',
-                                isSelected: _selectedYear != null,
-                              ),
-                            ],
-                          ),
+                        DateOfBirthField(
+                          value: _dateOfBirth,
+                          onChanged: (date) =>
+                              setState(() => _dateOfBirth = date),
                         ),
                         SizedBox(height: 40.h),
 
@@ -339,37 +248,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             },
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildDateChip({required String label, required bool isSelected}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 10.h),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.primaryTxtFieldBg,
-        borderRadius: BorderRadius.circular(10.r),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SvgPicture.asset(
-            Assets.arrowDown,
-            colorFilter: isDark
-                ? const ColorFilter.mode(AppColors.darkTextSub, BlendMode.srcIn)
-                : null,
-          ),
-          SizedBox(width: 6.w),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 19.sp,
-              fontWeight: FontWeight.w400,
-              color: isDark ? AppColors.darkTextSub : const Color(0xff5F5858),
-            ),
-          ),
-        ],
       ),
     );
   }

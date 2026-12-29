@@ -2,7 +2,7 @@ import 'package:rapid_app/core/models/api_response.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
 
 abstract class AuthRepository {
-  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, bool acceptTerms);
+  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, String dob, bool acceptTerms);
   Future<ApiResponse<GoogleLoginData>> googleLogin(String token);
   Future<ApiResponse<CreateEmailAccountResponse>> createEmailAccount(CreateEmailAccountRequest request);
   Future<ApiResponse<CompleteOnboardingResponse>> completeOnboarding(CompleteOnboardingRequest request);

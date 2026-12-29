@@ -6,7 +6,7 @@ import 'package:rapid_app/core/services/device_info_service.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
 
 abstract class AuthRemoteDataSource {
-  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, bool acceptTerms);
+  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, String dob, bool acceptTerms);
   Future<ApiResponse<GoogleLoginData>> googleLogin(String token);
   Future<ApiResponse<CreateEmailAccountResponse>> createEmailAccount(CreateEmailAccountRequest request);
   Future<ApiResponse<CompleteOnboardingResponse>> completeOnboarding(CompleteOnboardingRequest request);
@@ -31,11 +31,12 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       {...body, ...await _deviceInfo.payload()};
 
   @override
-  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, bool acceptTerms) async {
+  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, String dob, bool acceptTerms) async {
     final response = await _apiService.post(
       ApiConfig.googleAcceptTerms,
       data: await _withDevice({
         'onboardingToken': onboardingToken,
+        'dob': dob,
         'acceptTerms': acceptTerms,
       }),
     );

@@ -175,6 +175,9 @@ class CreateEmailAccountResponse {
   }
 }
 
+/// The form the backend takes a date of birth in: `YYYY-MM-DD`, with no time.
+String formatDob(DateTime date) => date.toIso8601String().substring(0, 10);
+
 class CompleteOnboardingRequest {
   final String onboardingToken;
   final String firstName;

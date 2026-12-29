@@ -10,6 +10,7 @@ import 'package:rapid_app/core/theme/app_text_styles.dart';
 import 'package:rapid_app/core/widgets/rapid_app_bar.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/services/user_service.dart';
+import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
 import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/core/widgets/user_avatar.dart';
 
@@ -82,18 +83,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _saveProfile() async {
+    final fullName = _nameCtrl.text.trim();
+    final spaceIdx = fullName.indexOf(' ');
+    final firstName = spaceIdx != -1
+        ? fullName.substring(0, spaceIdx)
+        : fullName;
+    final lastName = spaceIdx != -1
+        ? fullName.substring(spaceIdx + 1).trim()
+        : '';
+    // Some Google users have only one name
+    final lastNameOptional = context
+        .read<SharedPrefsHelper>()
+        .isSignedInWithGoogle();
+    if (firstName.isEmpty || (lastName.isEmpty && !lastNameOptional)) {
+      showGlobalSnackBar(
+        firstName.isEmpty
+            ? 'Enter your name'
+            : 'Enter your first and last name',
+        isError: true,
+      );
+      return;
+    }
+
     setState(() {
       _isSaving = true;
     });
     try {
       final userService = context.read<UserService>();
-      final fullName = _nameCtrl.text.trim();
-      final spaceIdx = fullName.indexOf(' ');
-      final firstName = spaceIdx != -1
-          ? fullName.substring(0, spaceIdx)
-          : fullName;
-      final lastName = spaceIdx != -1 ? fullName.substring(spaceIdx + 1) : '';
-
       final updated = await userService.updateUserProfile(
         email: _emailCtrl.text.trim(),
         firstName: firstName,

@@ -75,6 +75,9 @@ class FakeAuthRepository implements AuthRepository {
   OnboardingProgress? status;
   final List<RequestOtpRequest> otpRequests = [];
   String? acceptedToken;
+  final List<String> acceptedDobs = [];
+  Object? termsError;
+  Object? verifyError;
 
   @override
   Future<ApiResponse<AppAuthLoginResponse>> appAuthLogin(
@@ -101,9 +104,12 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(
     String onboardingToken,
+    String dob,
     bool acceptTerms,
   ) async {
     acceptedToken = onboardingToken;
+    acceptedDobs.add(dob);
+    if (termsError != null) throw termsError!;
     return ok(
       GoogleTermsData(
         id: 'user-1',
@@ -141,7 +147,10 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<ApiResponse<VerifyOtpResponse>> verifyOtp(
     VerifyOtpRequest request,
-  ) async => ok(verifyResponse);
+  ) async {
+    if (verifyError != null) throw verifyError!;
+    return ok(verifyResponse);
+  }
 
   @override
   Future<ApiResponse<CompleteOnboardingResponse>> completeOnboarding(

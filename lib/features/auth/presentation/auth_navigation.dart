@@ -1,8 +1,11 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rapid_app/core/models/api_error.dart';
 import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
+import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
 import 'package:rapid_app/route_names.dart';
 
@@ -39,7 +42,14 @@ void openOnboardingStep(BuildContext context, OnboardingProgress progress) {
 /// something about it.
 void showAuthError(BuildContext context, AuthError error) {
   if (!error.isApiError) return;
-  showGlobalSnackBar(error.message, isError: true);
+  final bloc = context.read<AuthBloc>();
+  showGlobalSnackBar(
+    error.message,
+    isError: true,
+    onRetry: error.code == ApiErrorCode.googleUnavailable
+        ? () => bloc.add(GoogleSignInRequested())
+        : null,
+  );
 
   switch (error.code) {
     case ApiErrorCode.emailUsesPassword:

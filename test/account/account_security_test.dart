@@ -13,6 +13,7 @@ import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
 import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/features/account/presentation/screens/change_email_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/change_password_screen.dart';
+import 'package:rapid_app/features/account/presentation/screens/profile_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/sessions_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/settings_screen.dart';
 import 'package:rapid_app/route_names.dart';
@@ -76,6 +77,21 @@ class _FakeUsers implements UserService {
       'confirm': confirmPassword,
     });
     if (passwordError != null) throw passwordError!;
+  }
+
+  @override
+  Future<UserProfile?> getUserProfile({bool refresh = false}) async =>
+      UserProfile.fromJson({'firstName': 'Ada', 'email': 'ada@example.com'});
+
+  @override
+  Future<UserProfile?> updateUserProfile({
+    required String email,
+    required String firstName,
+    required String lastName,
+    required String phoneNumber,
+  }) async {
+    calls.add({'first': firstName, 'last': lastName});
+    return getUserProfile();
   }
 
   @override
@@ -265,6 +281,27 @@ void main() {
   });
 
   for (final google in [false, true]) {
+    testWidgets('last name is optional only for Google ($google)', (tester) async {
+      final users = _FakeUsers();
+      await pump(
+        tester,
+        const ProfileScreen(),
+        users: users,
+        prefs: await buildPrefs({'signed_in_with_google': google}),
+      );
+      Future<void> save(String name) async {
+        await tester.enterText(find.byType(TextField).first, name);
+        await tap(tester, find.text('Save Changes'));
+      }
+
+      await save(' ');
+      expect(users.calls, isEmpty);
+      await save('Ada');
+      expect(users.calls, google ? [{'first': 'Ada', 'last': ''}] : isEmpty);
+      await save('Ada  Obi');
+      expect(users.calls.last, {'first': 'Ada', 'last': 'Obi'});
+    });
+
     testWidgets('changes the email with a code (google: $google)', (tester) async {
       final users = _FakeUsers();
       Object? result;

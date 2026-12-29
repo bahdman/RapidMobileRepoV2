@@ -16,12 +16,19 @@ class OnboardingResumeRequested extends AuthEvent {}
 
 class TermsAccepted extends AuthEvent {
   final String onboardingToken;
+
+  /// `YYYY-MM-DD`. Google does not provide it.
+  final String dob;
   final bool acceptTerms;
 
-  const TermsAccepted({required this.onboardingToken, required this.acceptTerms});
+  const TermsAccepted({
+    required this.onboardingToken,
+    required this.dob,
+    required this.acceptTerms,
+  });
 
   @override
-  List<Object?> get props => [onboardingToken, acceptTerms];
+  List<Object?> get props => [onboardingToken, dob, acceptTerms];
 }
 
 class CreateEmailAccountRequested extends AuthEvent {
@@ -54,10 +61,13 @@ class RequestOtpRequested extends AuthEvent {
 class VerifyOtpRequested extends AuthEvent {
   final VerifyOtpRequest request;
 
-  const VerifyOtpRequested(this.request);
+  /// Where the code was sent, to fill in if the user has to start again.
+  final String? email;
+
+  const VerifyOtpRequested(this.request, {this.email});
 
   @override
-  List<Object?> get props => [request];
+  List<Object?> get props => [request, email];
 }
 
 class ForgotPasswordRequested extends AuthEvent {

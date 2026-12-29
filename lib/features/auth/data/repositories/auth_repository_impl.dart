@@ -9,9 +9,9 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl(this._remoteDataSource);
 
   @override
-  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, bool acceptTerms) async {
+  Future<ApiResponse<GoogleTermsData>> acceptGoogleTerms(String onboardingToken, String dob, bool acceptTerms) async {
     try {
-      return await _remoteDataSource.acceptGoogleTerms(onboardingToken, acceptTerms);
+      return await _remoteDataSource.acceptGoogleTerms(onboardingToken, dob, acceptTerms);
     } catch (e) {
       rethrow;
     }

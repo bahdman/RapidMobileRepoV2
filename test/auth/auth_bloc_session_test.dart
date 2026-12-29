@@ -110,7 +110,11 @@ void main() {
       final users = FakeUserService()..profileFirstName = savedName;
       final bloc = buildBloc(repository, prefs, users);
       bloc.add(
-        const TermsAccepted(onboardingToken: 'token-1', acceptTerms: true),
+        const TermsAccepted(
+          onboardingToken: 'token-1',
+          dob: '1995-04-12',
+          acceptTerms: true,
+        ),
       );
       await bloc.stream.firstWhere((s) => s is AuthAuthenticated);
       expect(repository.acceptedToken, 'token-1');
