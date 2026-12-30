@@ -38,6 +38,9 @@ abstract final class ApiErrorCode {
   static const termsRequired = 'TERMS_REQUIRED';
   static const currentSession = 'CURRENT_SESSION';
 
+  // Schedules
+  static const scheduleInPast = 'SCHEDULE_IN_PAST';
+
   // Profile
   static const emailChangeRequiresVerification =
       'EMAIL_CHANGE_REQUIRES_VERIFICATION';
@@ -77,6 +80,7 @@ const Map<String, String> _messages = {
   ApiErrorCode.otpLimitReached:
       "You've requested too many codes. Please try again later.",
   ApiErrorCode.rateLimited: 'Too many requests. Please try again shortly.',
+  ApiErrorCode.scheduleInPast: 'Choose a future date and time',
   ApiErrorCode.emailChangeRequiresVerification:
       'Confirm your new email with a code before saving it.',
 };

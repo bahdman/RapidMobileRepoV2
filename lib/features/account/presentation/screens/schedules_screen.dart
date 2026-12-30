@@ -3,35 +3,34 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 import 'package:syncfusion_flutter_datepicker/datepicker.dart';
 import 'package:rapid_app/core/config/app_assets.dart';
+import 'package:rapid_app/core/models/api_error.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/theme/app_text_styles.dart';
+import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/core/widgets/rapid_app_bar.dart';
+import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/core/widgets/rapid_text_field.dart';
+import 'package:rapid_app/features/account/presentation/schedule_labels.dart';
 import 'package:rapid_app/features/account/presentation/widgets/delete_schedule_bottom_sheet.dart';
+import 'package:rapid_app/features/account/presentation/widgets/schedule_details_bottom_sheet.dart';
 import 'package:rapid_app/core/services/schedule_service.dart';
-import 'package:dio/dio.dart';
 
+/// Shown in this order. Numbered from Sunday = 0, as the backend does.
 const Map<String, int> _dayMap = {
-  'Sun': 0,
   'Mon': 1,
   'Tue': 2,
   'Wed': 3,
   'Thu': 4,
   'Fri': 5,
   'Sat': 6,
+  'Sun': 0,
 };
 
-const Map<int, String> _dayReverseMap = {
-  0: 'Sunday',
-  1: 'Monday',
-  2: 'Tuesday',
-  3: 'Wednesday',
-  4: 'Thursday',
-  5: 'Friday',
-  6: 'Saturday',
-};
+/// Preselected for a new scan.
+const Set<int> _defaultDays = {1, 2};
 
 class SchedulesScreen extends StatefulWidget {
   const SchedulesScreen({super.key});
@@ -43,8 +42,17 @@ class SchedulesScreen extends StatefulWidget {
 class _SchedulesScreenState extends State<SchedulesScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  bool _isCreating = false;
-  final Set<String> _selectedDays = {'Mon', 'Tue'};
+
+  /// True while the form is open, for a new schedule or for [_editing].
+  bool _isFormOpen = false;
+
+  /// The schedule being changed, or null when creating one.
+  ScheduleModel? _editing;
+  bool _isSaving = false;
+
+  /// Whether a scan happens once. Repairs always do.
+  bool _isOneTimeScan = false;
+  final Set<int> _selectedDays = {..._defaultDays};
 
   final _sessionNameCtrl = TextEditingController();
   final _dateCtrl = TextEditingController();
@@ -54,8 +62,11 @@ class _SchedulesScreenState extends State<SchedulesScreen>
   final GlobalKey _dateFieldKey = GlobalKey();
   final GlobalKey _timeFieldKey = GlobalKey();
 
-  List<_ScheduleItem> _scanSessions = [];
-  List<_ScheduleItem> _repairSessions = [];
+  /// The open date or time control.
+  OverlayEntry? _dropdown;
+
+  List<ScheduleModel> _scanSessions = [];
+  List<ScheduleModel> _repairSessions = [];
   bool _isLoadingSchedules = false;
 
   @override
@@ -72,6 +83,7 @@ class _SchedulesScreenState extends State<SchedulesScreen>
 
   @override
   void dispose() {
+    _closeDropdown();
     _sessionNameCtrl.dispose();
     _dateCtrl.dispose();
     _timeCtrl.dispose();
@@ -80,133 +92,17 @@ class _SchedulesScreenState extends State<SchedulesScreen>
     super.dispose();
   }
 
-  DateTime _parseScheduleTime(String timeStr) {
-    try {
-      if (timeStr.contains('T') || timeStr.contains('-')) {
-        return DateTime.parse(timeStr).toLocal();
-      }
-      final parts = timeStr.split(':');
-      if (parts.isNotEmpty) {
-        final hour = int.parse(parts[0]);
-        final minute = parts.length > 1 ? int.parse(parts[1]) : 0;
-        final second = parts.length > 2
-            ? int.parse(parts[2].split('.').first)
-            : 0;
-
-        final now = DateTime.now();
-        final utcDateTime = DateTime.utc(
-          now.year,
-          now.month,
-          now.day,
-          hour,
-          minute,
-          second,
-        );
-        return utcDateTime.toLocal();
-      }
-    } catch (e) {
-      debugPrint('Error parsing schedule time: $e');
-    }
-    return DateTime.now();
-  }
-
-  Future<void> _fetchSchedules() async {
+  Future<void> _fetchSchedules({bool refresh = false}) async {
     setState(() {
       _isLoadingSchedules = true;
     });
     try {
       final scheduleService = context.read<ScheduleService>();
-      final schedules = await scheduleService.getAllSchedules();
-
-      final List<_ScheduleItem> scans = [];
-      final List<_ScheduleItem> repairs = [];
-
-      for (var schedule in schedules) {
-        final isScan = schedule.note.startsWith('[Scan]');
-
-        if (isScan) {
-          final daysList = schedule.entries
-              .map((e) => _dayReverseMap[e.day] ?? 'Monday')
-              .toList();
-          final daysStr = daysList.join(' & ');
-
-          String timeStr = '08:00 AM';
-          if (schedule.entries.isNotEmpty) {
-            try {
-              final parsedTime = _parseScheduleTime(
-                schedule.entries.first.time,
-              );
-              final isPm = parsedTime.hour >= 12;
-              final hour = parsedTime.hour % 12 == 0
-                  ? 12
-                  : parsedTime.hour % 12;
-              timeStr =
-                  '${hour.toString().padLeft(2, '0')}:${parsedTime.minute.toString().padLeft(2, '0')} ${isPm ? 'PM' : 'AM'}';
-            } catch (_) {}
-          }
-
-          scans.add(
-            _ScheduleItem(
-              id: schedule.id,
-              title: schedule.name,
-              subtitle: daysStr,
-              time: timeStr,
-            ),
-          );
-        } else {
-          String noteContent = schedule.note
-              .replaceFirst('[Repair]', '')
-              .trim();
-
-          String dateStr = '';
-          String timeStr = '08:00 AM';
-          if (schedule.entries.isNotEmpty) {
-            try {
-              final parsedTime = _parseScheduleTime(
-                schedule.entries.first.time,
-              );
-              final isPm = parsedTime.hour >= 12;
-              final hour = parsedTime.hour % 12 == 0
-                  ? 12
-                  : parsedTime.hour % 12;
-              timeStr =
-                  '${hour.toString().padLeft(2, '0')}:${parsedTime.minute.toString().padLeft(2, '0')} ${isPm ? 'PM' : 'AM'}';
-
-              final months = [
-                'January',
-                'February',
-                'March',
-                'April',
-                'May',
-                'June',
-                'July',
-                'August',
-                'September',
-                'October',
-                'November',
-                'December',
-              ];
-              dateStr =
-                  '${months[parsedTime.month - 1]} ${parsedTime.day}, ${parsedTime.year}';
-            } catch (_) {}
-          }
-
-          repairs.add(
-            _ScheduleItem(
-              id: schedule.id,
-              title: schedule.name,
-              subtitle: dateStr,
-              time: timeStr,
-              description: noteContent.isNotEmpty ? noteContent : null,
-            ),
-          );
-        }
-      }
-
+      final schedules = await scheduleService.getAllSchedules(refresh: refresh);
       if (mounted) {
         setState(() {
-          _scanSessions = scans;
-          _repairSessions = repairs;
+          _scanSessions = schedules.where((s) => s.isScan).toList();
+          _repairSessions = schedules.where((s) => !s.isScan).toList();
         });
       }
     } catch (e) {
@@ -220,191 +116,204 @@ class _SchedulesScreenState extends State<SchedulesScreen>
     }
   }
 
-  Future<void> _deleteSchedule(String id) async {
-    try {
-      final scheduleService = context.read<ScheduleService>();
-      final success = await scheduleService.deleteSchedules([id]);
-      if (success) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Schedule deleted successfully!'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-        _fetchSchedules();
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to delete schedule.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error deleting schedule: ${_getErrorMessage(e)}'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+  Future<void> _confirmDelete(ScheduleModel schedule) async {
+    final confirmed = await showDeleteScheduleBottomSheet(context);
+    if (confirmed != true || !mounted) return;
+    final deleted = await context.read<ScheduleService>().deleteSchedules([
+      schedule.id,
+    ]);
+    if (!mounted) return;
+    showGlobalSnackBar(
+      deleted ? 'Schedule deleted successfully!' : 'Failed to delete schedule.',
+      isError: !deleted,
+    );
+    if (deleted) _fetchSchedules();
+  }
+
+  Future<void> _openDetails(ScheduleModel schedule) async {
+    final action = await showScheduleDetailsBottomSheet(context, schedule);
+    if (!mounted) return;
+    switch (action) {
+      case ScheduleAction.edit:
+        _openForm(schedule);
+      case ScheduleAction.delete:
+        await _confirmDelete(schedule);
+      case null:
+        break;
     }
   }
 
-  DateTime _parseDate(String dateStr) {
-    try {
-      final parts = dateStr.split('/');
-      if (parts.length == 3) {
-        int month = int.parse(parts[0]);
-        int day = int.parse(parts[1]);
-        int year = 2000 + int.parse(parts[2]);
-        return DateTime(year, month, day);
+  /// Opens the form, filled in from [schedule] when changing one.
+  void _openForm([ScheduleModel? schedule]) {
+    setState(() {
+      _resetForm();
+      _isFormOpen = true;
+      if (schedule == null) return;
+
+      _editing = schedule;
+      _sessionNameCtrl.text = schedule.name;
+      if (!schedule.isScan) _noteCtrl.text = schedule.noteText;
+      _isOneTimeScan = schedule.isScan && schedule.isOnce;
+      if (schedule.entries.isEmpty) return;
+
+      final first = schedule.entries.first;
+      _timeCtrl.text = formatTime(first.localWeekly.minutes);
+      if (schedule.isOnce) {
+        // The backend refuses a date that has passed, so it is left empty and
+        // the user has to choose a new one.
+        if (!schedule.isPast) _dateCtrl.text = _dateToText(first.localDate!);
+      } else if (schedule.isScan) {
+        _selectedDays
+          ..clear()
+          ..addAll(schedule.entries.map((e) => e.localWeekly.day));
       }
-    } catch (_) {}
-    return DateTime.now();
+    });
   }
 
-  TimeOfDay _parseTimeOfDay(String timeStr) {
-    try {
-      final cleanStr = timeStr.trim().toUpperCase();
-      final parts = cleanStr.split(' ');
-      if (parts.length == 2) {
-        final timeParts = parts[0].split(':');
-        int hour = int.parse(timeParts[0]);
-        int minute = int.parse(timeParts[1]);
-        final isPm = parts[1] == 'PM';
-        if (isPm && hour != 12) {
-          hour += 12;
-        } else if (!isPm && hour == 12) {
-          hour = 0;
-        }
-        return TimeOfDay(hour: hour, minute: minute);
-      }
-    } catch (_) {}
-    return const TimeOfDay(hour: 8, minute: 0);
+  void _closeForm() {
+    if (_isSaving) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _resetForm();
+      _isFormOpen = false;
+    });
+  }
+
+  void _resetForm() {
+    _closeDropdown();
+    _editing = null;
+    _isOneTimeScan = false;
+    _sessionNameCtrl.clear();
+    _dateCtrl.clear();
+    _timeCtrl.clear();
+    _noteCtrl.clear();
+    _selectedDays
+      ..clear()
+      ..addAll(_defaultDays);
+  }
+
+  /// Back closes an open control first, then the form, then the screen.
+  void _handleBack() {
+    if (_dropdown != null) {
+      _closeDropdown();
+    } else if (_isFormOpen) {
+      _closeForm();
+    } else {
+      context.pop();
+    }
+  }
+
+  /// `mm/dd/yy`, as shown in the date field.
+  static String _dateToText(DateTime date) =>
+      '${date.month.toString().padLeft(2, '0')}/'
+      '${date.day.toString().padLeft(2, '0')}/'
+      '${date.year.toString().substring(2)}';
+
+  static DateTime? _parseDate(String text) {
+    final parts = text.split('/').map(int.tryParse).toList();
+    if (parts.length != 3 || parts.contains(null)) return null;
+    return DateTime(2000 + parts[2]!, parts[0]!, parts[1]!);
+  }
+
+  static TimeOfDay? _parseTime(String text) {
+    final match = RegExp(r'^(\d+):(\d+) (AM|PM)$').firstMatch(text);
+    if (match == null) return null;
+    return TimeOfDay(
+      hour: int.parse(match[1]!) % 12 + (match[3] == 'PM' ? 12 : 0),
+      minute: int.parse(match[2]!),
+    );
   }
 
   Future<void> _saveSchedule() async {
+    if (_isSaving) return;
     final name = _sessionNameCtrl.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a session name')),
-      );
+      showGlobalSnackBar('Please enter a session name', isError: true);
       return;
     }
 
     final isScan = _tabController.index == 0;
+    final isWeekly = isScan && !_isOneTimeScan;
+    final date = _parseDate(_dateCtrl.text);
+    if (isWeekly && _selectedDays.isEmpty) {
+      showGlobalSnackBar('Please select at least one day', isError: true);
+      return;
+    }
+    if (!isWeekly && date == null) {
+      showGlobalSnackBar('Please select a date', isError: true);
+      return;
+    }
+    final time = _parseTime(_timeCtrl.text);
+    if (time == null) {
+      showGlobalSnackBar('Please select a time', isError: true);
+      return;
+    }
+
+    final List<ScheduleEntry> entries;
+    if (isWeekly) {
+      entries = [
+        for (final day in _selectedDays)
+          ScheduleEntry.weekly(day: day, hour: time.hour, minute: time.minute),
+      ];
+    } else {
+      final at = DateTime(
+        date!.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+      if (!at.isAfter(DateTime.now())) {
+        showGlobalSnackBar('Choose a future date and time', isError: true);
+        return;
+      }
+      entries = [ScheduleEntry.once(at)];
+    }
+
+    final editing = _editing;
+    final note = ScheduleModel.tagNote(
+      isScan: isScan,
+      // Scans have no note field, so any text saved elsewhere is kept
+      text: isScan ? editing?.noteText ?? '' : _noteCtrl.text.trim(),
+    );
+
+    setState(() => _isSaving = true);
     try {
       final scheduleService = context.read<ScheduleService>();
-
-      List<ScheduleEntry> entries = [];
-      String note = '';
-
-      if (isScan) {
-        note = '[Scan]';
-        if (_selectedDays.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please select at least one day')),
-          );
-          return;
-        }
-        if (_timeCtrl.text.isEmpty) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Please select a time')));
-          return;
-        }
-
-        final parsedTime = _parseTimeOfDay(_timeCtrl.text);
-        final now = DateTime.now();
-        final targetTime = DateTime(
-          now.year,
-          now.month,
-          now.day,
-          parsedTime.hour,
-          parsedTime.minute,
+      if (editing == null) {
+        await scheduleService.createSchedule(
+          name: name,
+          note: note,
+          entries: entries,
         );
-
-        entries = _selectedDays.map((dayStr) {
-          final dayIndex = _dayMap[dayStr] ?? 1;
-          return ScheduleEntry(
-            id: '',
-            day: dayIndex,
-            time: targetTime.toUtc().toIso8601String(),
-          );
-        }).toList();
       } else {
-        final rawNote = _noteCtrl.text.trim();
-        note = rawNote.isNotEmpty ? '[Repair] $rawNote' : '[Repair]';
-
-        if (_dateCtrl.text.isEmpty) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Please select a date')));
-          return;
-        }
-        if (_timeCtrl.text.isEmpty) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Please select a time')));
-          return;
-        }
-
-        final parsedDate = _parseDate(_dateCtrl.text);
-        final parsedTime = _parseTimeOfDay(_timeCtrl.text);
-        final targetTime = DateTime(
-          parsedDate.year,
-          parsedDate.month,
-          parsedDate.day,
-          parsedTime.hour,
-          parsedTime.minute,
+        await scheduleService.updateSchedule(
+          editing.id,
+          name: name,
+          note: note,
+          entries: entries,
         );
-
-        entries = [
-          ScheduleEntry(
-            id: '',
-            day: targetTime.weekday % 7,
-            time: targetTime.toUtc().toIso8601String(),
-          ),
-        ];
       }
-
-      final created = await scheduleService.createSchedule(
-        name: name,
-        note: note,
-        entries: entries,
+      if (!mounted) return;
+      showGlobalSnackBar(
+        editing == null
+            ? 'Schedule created successfully!'
+            : 'Schedule updated successfully!',
       );
-
-      if (created != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Schedule created successfully!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        setState(() {
-          _isCreating = false;
-          _sessionNameCtrl.clear();
-          _dateCtrl.clear();
-          _timeCtrl.clear();
-          _noteCtrl.clear();
-          _selectedDays.clear();
-        });
-        _fetchSchedules();
-      }
+      _isSaving = false;
+      _closeForm();
+      _fetchSchedules();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save schedule: ${_getErrorMessage(e)}'),
-            backgroundColor: Colors.red,
-          ),
-        );
+      if (!mounted) return;
+      final error = ApiError.from(e);
+      setState(() => _isSaving = false);
+      if (editing != null && error.statusCode == 404) {
+        // Deleted on another device, so there is nothing left to save to
+        showGlobalSnackBar('This schedule no longer exists.', isError: true);
+        _closeForm();
+        _fetchSchedules(refresh: true);
+      } else {
+        showGlobalSnackBar(error.message, isError: true);
       }
     }
   }
@@ -412,96 +321,110 @@ class _SchedulesScreenState extends State<SchedulesScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      backgroundColor: isDark ? AppColors.darkScaffoldBg : AppColors.scaffoldBg,
-      appBar: RapidAppBar(
-        title: 'Schedules',
-        onLeadingPressed: _isCreating
-            ? () => setState(() => _isCreating = false)
-            : null,
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── Fixed top: TabBar ──
-          Padding(
-            padding: EdgeInsets.fromLTRB(24.w, 24.h, 24.w, 0),
-            child: Container(
-              padding: EdgeInsets.all(4.w),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : const Color(0xFFF3F4F6),
-                borderRadius: BorderRadius.circular(100.r),
-              ),
-              child: TabBar(
-                controller: _tabController,
-                indicator: BoxDecoration(
-                  color: isDark ? AppColors.darkSurface2 : Colors.white,
-                  borderRadius: BorderRadius.circular(100.r),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: isDark ? 0.0 : 0.07,
-                      ),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                labelColor: isDark ? AppColors.darkTextPrimary : Colors.black,
-                splashBorderRadius: BorderRadius.circular(100.r),
-                unselectedLabelColor: AppColors.grey600,
-                labelStyle: TextStyle(
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w600,
-                ),
-                unselectedLabelStyle: TextStyle(
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w500,
-                ),
-                padding: EdgeInsets.zero,
-                tabs: const [
-                  Tab(text: 'Scan Sessions'),
-                  Tab(text: 'Repair Sessions'),
-                ],
-              ),
-            ),
-          ),
-
-          if (_isCreating)
-            Expanded(child: _buildCreateForm())
-          else ...[
+    return PopScope(
+      canPop: !_isFormOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: isDark
+            ? AppColors.darkScaffoldBg
+            : AppColors.scaffoldBg,
+        appBar: RapidAppBar(title: 'Schedules', onLeadingPressed: _handleBack),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Fixed top: TabBar ──
             Padding(
-              padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 24.h),
-              child: _buildCreateNewBanner(),
-            ),
-
-            // ── Scrollable tab content ──
-            Expanded(
-              child: _isLoadingSchedules
-                  ? const Center(child: CircularProgressIndicator())
-                  : TabBarView(
+              padding: EdgeInsets.fromLTRB(24.w, 24.h, 24.w, 0),
+              // A saved schedule cannot change type
+              child: IgnorePointer(
+                ignoring: _editing != null || _isSaving,
+                child: Opacity(
+                  opacity: _editing != null ? 0.5 : 1,
+                  child: Container(
+                    padding: EdgeInsets.all(4.w),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppColors.darkSurface
+                          : const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(100.r),
+                    ),
+                    child: TabBar(
                       controller: _tabController,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        _buildSessionList(_scanSessions),
-                        _buildSessionList(_repairSessions),
+                      indicator: BoxDecoration(
+                        color: isDark ? AppColors.darkSurface2 : Colors.white,
+                        borderRadius: BorderRadius.circular(100.r),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: isDark ? 0.0 : 0.07,
+                            ),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      dividerColor: Colors.transparent,
+                      labelColor: isDark
+                          ? AppColors.darkTextPrimary
+                          : Colors.black,
+                      splashBorderRadius: BorderRadius.circular(100.r),
+                      unselectedLabelColor: AppColors.grey600,
+                      labelStyle: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      unselectedLabelStyle: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      padding: EdgeInsets.zero,
+                      tabs: const [
+                        Tab(text: 'Scan Sessions'),
+                        Tab(text: 'Repair Sessions'),
                       ],
                     ),
-            ),
-
-            // ── Footer ──
-            Padding(
-              padding: EdgeInsets.only(bottom: 32.h, top: 16.h),
-              child: Text(
-                'Rapid V1.2',
-                style: AppTextStyles.rapidVersion,
-                textAlign: TextAlign.center,
+                  ),
+                ),
               ),
             ),
+
+            if (_isFormOpen)
+              Expanded(child: _buildForm())
+            else ...[
+              Padding(
+                padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 24.h),
+                child: _buildCreateNewBanner(),
+              ),
+
+              // ── Scrollable tab content ──
+              Expanded(
+                child: _isLoadingSchedules
+                    ? const Center(child: CircularProgressIndicator())
+                    : TabBarView(
+                        controller: _tabController,
+                        physics: const NeverScrollableScrollPhysics(),
+                        children: [
+                          _buildSessionList(_scanSessions),
+                          _buildSessionList(_repairSessions),
+                        ],
+                      ),
+              ),
+
+              // ── Footer ──
+              Padding(
+                padding: EdgeInsets.only(bottom: 32.h, top: 16.h),
+                child: Text(
+                  'Rapid V1.2',
+                  style: AppTextStyles.rapidVersion,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -509,15 +432,11 @@ class _SchedulesScreenState extends State<SchedulesScreen>
   Widget _buildCreateNewBanner() {
     final isScan = _tabController.index == 0;
     final description = isScan
-        ? "Set up auto scan sessions. We'll remind you to start scanning at your scheduled time."
+        ? "Set up scan sessions. We'll remind you when it's time to scan."
         : "Schedule repair & maintenance reminders so you never miss a service appointment.";
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _isCreating = true;
-        });
-      },
+      onTap: _openForm,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         padding: EdgeInsets.all(24.w),
@@ -572,9 +491,10 @@ class _SchedulesScreenState extends State<SchedulesScreen>
     );
   }
 
-  Widget _buildCreateForm() {
+  Widget _buildForm() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isScan = _tabController.index == 0;
+    final isEditing = _editing != null;
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -593,7 +513,12 @@ class _SchedulesScreenState extends State<SchedulesScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isScan ? 'New Scan Schedule' : 'New Repair Reminder',
+                  switch ((isScan, isEditing)) {
+                    (true, false) => 'New Scan Schedule',
+                    (true, true) => 'Edit scan schedule',
+                    (false, false) => 'New Repair Reminder',
+                    (false, true) => 'Edit repair reminder',
+                  },
                   style: TextStyle(
                     fontSize: 16.sp,
                     fontWeight: FontWeight.w700,
@@ -603,7 +528,7 @@ class _SchedulesScreenState extends State<SchedulesScreen>
                 SizedBox(height: 8.h),
                 Text(
                   isScan
-                      ? "Set up recurring auto scan sessions for your vehicle. We'll remind you and start scanning at your scheduled time."
+                      ? "Set up scan sessions for your vehicle. We'll remind you when it's time to scan."
                       : "Schedule repair & maintenance reminders so you never miss a service appointment.",
                   style: TextStyle(
                     fontSize: 13.sp,
@@ -626,30 +551,30 @@ class _SchedulesScreenState extends State<SchedulesScreen>
           SizedBox(height: 24.h),
 
           if (isScan) ...[
+            _buildFormLabel('REPEAT'),
+            SizedBox(height: 12.h),
+            Wrap(
+              spacing: 8.w,
+              children: [
+                _buildChoice(
+                  label: 'Weekly',
+                  isSelected: !_isOneTimeScan,
+                  onTap: () => setState(() => _isOneTimeScan = false),
+                ),
+                _buildChoice(
+                  label: 'One time',
+                  isSelected: _isOneTimeScan,
+                  onTap: () => setState(() => _isOneTimeScan = true),
+                ),
+              ],
+            ),
+            SizedBox(height: 24.h),
+          ],
+
+          if (isScan && !_isOneTimeScan) ...[
             _buildFormLabel('DAYS'),
             SizedBox(height: 12.h),
             _buildDaysSelector(),
-            SizedBox(height: 24.h),
-            _buildFormLabel('TIME'),
-            SizedBox(height: 8.h),
-            _buildTextField(
-              controller: _timeCtrl,
-              hint: '08:00 AM',
-              icon: Assets.clock,
-              fieldKey: _timeFieldKey,
-              readOnly: true,
-              onTap: () {
-                FocusScope.of(context).unfocus();
-                _showDropdown(
-                  context,
-                  _timeFieldKey,
-                  (close) => _TimeDropdownUI(
-                    onClose: close,
-                    onChanged: (val) => _timeCtrl.text = val,
-                  ),
-                );
-              },
-            ),
           ] else ...[
             _buildFormLabel('DATE'),
             SizedBox(height: 8.h),
@@ -661,52 +586,41 @@ class _SchedulesScreenState extends State<SchedulesScreen>
               readOnly: true,
               onTap: () {
                 FocusScope.of(context).unfocus();
-
-                DateTime? parsedDate;
-                if (_dateCtrl.text.isNotEmpty) {
-                  try {
-                    final parts = _dateCtrl.text.split('/');
-                    if (parts.length == 3) {
-                      int month = int.parse(parts[0]);
-                      int day = int.parse(parts[1]);
-                      int year = 2000 + int.parse(parts[2]);
-                      parsedDate = DateTime(year, month, day);
-                    }
-                  } catch (_) {}
-                }
-
                 _showDropdown(
                   context,
                   _dateFieldKey,
                   (close) => _DateDropdownUI(
                     onClose: close,
-                    initialDate: parsedDate,
-                    onChanged: (val) => _dateCtrl.text = val,
+                    initialDate: _parseDate(_dateCtrl.text),
+                    onChanged: (val) => _dateCtrl.text = _dateToText(val),
                   ),
                 );
               },
             ),
-            SizedBox(height: 24.h),
-            _buildFormLabel('TIME'),
-            SizedBox(height: 8.h),
-            _buildTextField(
-              controller: _timeCtrl,
-              hint: '08:00 AM',
-              icon: Assets.clock,
-              fieldKey: _timeFieldKey,
-              readOnly: true,
-              onTap: () {
-                FocusScope.of(context).unfocus();
-                _showDropdown(
-                  context,
-                  _timeFieldKey,
-                  (close) => _TimeDropdownUI(
-                    onClose: close,
-                    onChanged: (val) => _timeCtrl.text = val,
-                  ),
-                );
-              },
-            ),
+          ],
+          SizedBox(height: 24.h),
+          _buildFormLabel('TIME'),
+          SizedBox(height: 8.h),
+          _buildTextField(
+            controller: _timeCtrl,
+            hint: '08:00 AM',
+            icon: Assets.clock,
+            fieldKey: _timeFieldKey,
+            readOnly: true,
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              _showDropdown(
+                context,
+                _timeFieldKey,
+                (close) => _TimeDropdownUI(
+                  onClose: close,
+                  initialTime: _parseTime(_timeCtrl.text),
+                  onChanged: (val) => _timeCtrl.text = val,
+                ),
+              );
+            },
+          ),
+          if (!isScan) ...[
             SizedBox(height: 24.h),
             _buildFormLabel('NOTE (OPTIONAL)'),
             SizedBox(height: 8.h),
@@ -719,27 +633,11 @@ class _SchedulesScreenState extends State<SchedulesScreen>
           SizedBox(height: 48.h),
 
           // Save Schedule
-          SizedBox(
-            width: double.infinity,
-            height: 56.h,
-            child: ElevatedButton(
-              onPressed: _saveSchedule,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(100.r),
-                ),
-                elevation: 0,
-              ),
-              child: Text(
-                'Save Schedule',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-            ),
+          RapidButton(
+            text: isEditing ? 'Save changes' : 'Save Schedule',
+            fontWeight: FontWeight.w600,
+            isLoading: _isSaving,
+            onPressed: _saveSchedule,
           ),
 
           SizedBox(height: 24.h),
@@ -747,11 +645,7 @@ class _SchedulesScreenState extends State<SchedulesScreen>
           // Cancel
           Center(
             child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _isCreating = false;
-                });
-              },
+              onTap: _closeForm,
               child: Text(
                 'Cancel',
                 style: TextStyle(
@@ -820,48 +714,57 @@ class _SchedulesScreenState extends State<SchedulesScreen>
   }
 
   Widget _buildDaysSelector() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return Wrap(
       spacing: 8.w,
       runSpacing: 12.h,
-      children: days.map((day) {
-        final isSelected = _selectedDays.contains(day);
-        return GestureDetector(
-          onTap: () {
-            setState(() {
-              if (isSelected) {
-                _selectedDays.remove(day);
-              } else {
-                _selectedDays.add(day);
-              }
-            });
-          },
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.blue
-                  : (isDark ? AppColors.darkSurface2 : const Color(0xFFF3F4F6)),
-              borderRadius: BorderRadius.circular(100.r),
-            ),
-            child: Text(
-              day,
-              style: TextStyle(
-                fontSize: 13.sp,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                color: isSelected
-                    ? Colors.white
-                    : (isDark ? AppColors.darkTextPrimary : Colors.black),
-              ),
-            ),
+      children: [
+        for (final MapEntry(key: label, value: day) in _dayMap.entries)
+          _buildChoice(
+            label: label,
+            isSelected: _selectedDays.contains(day),
+            onTap: () => setState(() {
+              if (!_selectedDays.remove(day)) _selectedDays.add(day);
+            }),
           ),
-        );
-      }).toList(),
+      ],
     );
   }
 
-  Widget _buildSessionList(List<_ScheduleItem> items) {
+  Widget _buildChoice({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? AppColors.blue
+                : (isDark ? AppColors.darkSurface2 : const Color(0xFFF3F4F6)),
+            borderRadius: BorderRadius.circular(100.r),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.sp,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected
+                  ? Colors.white
+                  : (isDark ? AppColors.darkTextPrimary : Colors.black),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSessionList(List<ScheduleModel> items) {
     return ListView.separated(
       padding: EdgeInsets.fromLTRB(24.w, 0, 24.w, 24.h),
       itemCount: items.length,
@@ -878,116 +781,130 @@ class _SchedulesScreenState extends State<SchedulesScreen>
     );
   }
 
-  Widget _buildScheduleCard(_ScheduleItem item) {
+  Widget _buildScheduleCard(ScheduleModel item) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: EdgeInsets.all(20.w),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(16.r),
-        border: isDark ? Border.all(color: AppColors.darkBorder) : null,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.0 : 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Flexible(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SvgPicture.asset(Assets.scheduleGrey),
-                SizedBox(width: 16.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w700,
-                          color: isDark
-                              ? AppColors.darkTextPrimary
-                              : Colors.black,
+    final days = scheduleDays(item);
+    // Repairs saved before dates were kept have only a weekday
+    final isDateMissing = !item.isScan && !item.isOnce;
+    return GestureDetector(
+      onTap: () => _openDetails(item),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: EdgeInsets.all(20.w),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface : Colors.white,
+          borderRadius: BorderRadius.circular(16.r),
+          border: isDark ? Border.all(color: AppColors.darkBorder) : null,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.0 : 0.02),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Flexible(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SvgPicture.asset(Assets.scheduleGrey),
+                  SizedBox(width: 16.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : Colors.black,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 4.h),
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8.w,
-                        runSpacing: 4.h,
-                        children: [
+                        SizedBox(height: 4.h),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8.w,
+                          runSpacing: 4.h,
+                          children: [
+                            Text(
+                              isDateMissing ? '$days · Date not saved' : days,
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: isDark
+                                    ? AppColors.darkTextSub
+                                    : AppColors.black300,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SvgPicture.asset(
+                                  Assets.clock,
+                                  colorFilter: isDark
+                                      ? const ColorFilter.mode(
+                                          AppColors.darkTextSub,
+                                          BlendMode.srcIn,
+                                        )
+                                      : null,
+                                ),
+                                SizedBox(width: 4.w),
+                                Text(
+                                  scheduleTimes(item),
+                                  style: TextStyle(
+                                    fontSize: 13.sp,
+                                    color: isDark
+                                        ? AppColors.darkTextSub
+                                        : AppColors.black300,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (item.isPast)
+                              Text(
+                                'Past',
+                                style: TextStyle(
+                                  fontSize: 13.sp,
+                                  color: AppColors.red,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (item.noteText.isNotEmpty) ...[
+                          SizedBox(height: 4.h),
                           Text(
-                            item.subtitle,
+                            item.noteText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13.sp,
+                              fontSize: 12.sp,
                               color: isDark
                                   ? AppColors.darkTextSub
                                   : AppColors.black300,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SvgPicture.asset(
-                                Assets.clock,
-                                colorFilter: isDark
-                                    ? const ColorFilter.mode(
-                                        AppColors.darkTextSub,
-                                        BlendMode.srcIn,
-                                      )
-                                    : null,
-                              ),
-                              SizedBox(width: 4.w),
-                              Text(
-                                item.time,
-                                style: TextStyle(
-                                  fontSize: 13.sp,
-                                  color: isDark
-                                      ? AppColors.darkTextSub
-                                      : AppColors.black300,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
                         ],
-                      ),
-                      if (item.description != null) ...[
-                        SizedBox(height: 4.h),
-                        Text(
-                          item.description!,
-                          style: TextStyle(
-                            fontSize: 12.sp,
-                            color: isDark
-                                ? AppColors.darkTextSub
-                                : AppColors.black300,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            onPressed: () async {
-              final confirmed = await showDeleteScheduleBottomSheet(context);
-              if (confirmed == true) {
-                _deleteSchedule(item.id);
-              }
-            },
-            icon: SvgPicture.asset(Assets.binRed),
-          ),
-        ],
+            IconButton(
+              onPressed: () => _confirmDelete(item),
+              tooltip: 'Delete',
+              icon: SvgPicture.asset(Assets.binRed),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1004,31 +921,30 @@ class _SchedulesScreenState extends State<SchedulesScreen>
     final size = renderBox.size;
     final offset = renderBox.localToGlobal(Offset.zero);
 
-    OverlayEntry? overlayEntry;
-
-    void closeOverlay() {
-      overlayEntry?.remove();
-      overlayEntry = null;
-    }
-
-    overlayEntry = OverlayEntry(
+    _closeDropdown();
+    final overlayEntry = OverlayEntry(
       builder: (context) {
         return Stack(
           children: [
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: closeOverlay,
+                onTap: _closeDropdown,
                 child: Container(color: Colors.transparent),
               ),
             ),
-            Positioned(
-              left: offset.dx,
-              top: offset.dy + size.height + 4.h,
-              width: size.width,
-              child: Material(
-                color: Colors.transparent,
-                child: builder(closeOverlay),
+            Positioned.fill(
+              child: CustomSingleChildLayout(
+                delegate: _DropdownLayout(
+                  left: offset.dx,
+                  top: offset.dy + size.height + 4.h,
+                  width: size.width,
+                  bottomInset: MediaQuery.paddingOf(context).bottom + 8.h,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: builder(_closeDropdown),
+                ),
               ),
             ),
           ],
@@ -1036,37 +952,72 @@ class _SchedulesScreenState extends State<SchedulesScreen>
       },
     );
 
-    Overlay.of(context).insert(overlayEntry!);
+    _dropdown = overlayEntry;
+    Overlay.of(context).insert(overlayEntry);
   }
 
-  String _getErrorMessage(dynamic e) {
-    if (e is DioException) {
-      final response = e.response;
-      if (response != null && response.data is Map<String, dynamic>) {
-        final map = response.data as Map<String, dynamic>;
-        if (map.containsKey('message') && map['message'] != null) {
-          return map['message'].toString();
-        }
-      }
-      return e.message ?? 'A network error occurred';
-    }
-    return e.toString();
+  void _closeDropdown() {
+    _dropdown?.remove();
+    _dropdown = null;
   }
+}
+
+/// Places a control under its field, moved up when it would not fit on screen.
+class _DropdownLayout extends SingleChildLayoutDelegate {
+  final double left;
+  final double top;
+  final double width;
+  final double bottomInset;
+
+  const _DropdownLayout({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.bottomInset,
+  });
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: constraints.maxHeight,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final lowest = size.height - bottomInset - childSize.height;
+    return Offset(left, top > lowest ? lowest : top);
+  }
+
+  @override
+  bool shouldRelayout(_DropdownLayout old) =>
+      left != old.left ||
+      top != old.top ||
+      width != old.width ||
+      bottomInset != old.bottomInset;
 }
 
 class _TimeDropdownUI extends StatefulWidget {
   final VoidCallback onClose;
   final ValueChanged<String> onChanged;
-  const _TimeDropdownUI({required this.onClose, required this.onChanged});
+  final TimeOfDay? initialTime;
+  const _TimeDropdownUI({
+    required this.onClose,
+    required this.onChanged,
+    this.initialTime,
+  });
 
   @override
   State<_TimeDropdownUI> createState() => _TimeDropdownUIState();
 }
 
 class _TimeDropdownUIState extends State<_TimeDropdownUI> {
-  int hour = 12;
-  int minute = 0;
-  bool isAm = true;
+  late final TimeOfDay _initial =
+      widget.initialTime ?? const TimeOfDay(hour: 0, minute: 0);
+  late int hour = _initial.hourOfPeriod == 0 ? 12 : _initial.hourOfPeriod;
+  late int minute = _initial.minute;
+  late bool isAm = _initial.period == DayPeriod.am;
 
   void _update() {
     widget.onChanged(
@@ -1189,7 +1140,7 @@ class _TimeDropdownUIState extends State<_TimeDropdownUI> {
 
 class _DateDropdownUI extends StatefulWidget {
   final VoidCallback onClose;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<DateTime> onChanged;
   final DateTime? initialDate;
   const _DateDropdownUI({
     required this.onClose,
@@ -1202,19 +1153,15 @@ class _DateDropdownUI extends StatefulWidget {
 }
 
 class _DateDropdownUIState extends State<_DateDropdownUI> {
-  late DateTime _selectedDate;
-
-  @override
-  void initState() {
-    super.initState();
-    final now = DateTime.now();
-    _selectedDate =
-        widget.initialDate ?? DateTime(now.year, now.month, now.day);
-  }
+  /// Null until one is chosen. Showing today as chosen would stop the calendar
+  /// from reporting a tap on it.
+  late DateTime? _selectedDate = widget.initialDate;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     return Container(
       height: 340.h,
       padding: EdgeInsets.all(16.w),
@@ -1234,14 +1181,15 @@ class _DateDropdownUIState extends State<_DateDropdownUI> {
           if (args.value is DateTime) {
             final date = args.value as DateTime;
             setState(() => _selectedDate = date);
-            widget.onChanged(
-              '${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}/${date.year.toString().substring(2)}',
-            );
+            widget.onChanged(date);
             widget.onClose();
           }
         },
         selectionMode: DateRangePickerSelectionMode.single,
         initialSelectedDate: _selectedDate,
+        initialDisplayDate: _selectedDate,
+        // Days that have passed cannot be tapped
+        minDate: today,
         backgroundColor: Colors.transparent,
 
         headerStyle: DateRangePickerHeaderStyle(
@@ -1297,19 +1245,18 @@ class _DateDropdownUIState extends State<_DateDropdownUI> {
         ),
         cellBuilder:
             (BuildContext context, DateRangePickerCellDetails details) {
-              final isSelected =
-                  _selectedDate.year == details.date.year &&
-                  _selectedDate.month == details.date.month &&
-                  _selectedDate.day == details.date.day;
+              final isSelected = DateUtils.isSameDay(
+                _selectedDate,
+                details.date,
+              );
 
-              final midDate =
-                  details.visibleDates[details.visibleDates.length ~/ 2];
-              final isCurrentMonth = details.date.month == midDate.month;
+              // A page can span two months, so days are not dimmed by month
+              final isAvailable = !details.date.isBefore(today);
 
               Color textColor;
               if (isSelected) {
                 textColor = Colors.white;
-              } else if (isCurrentMonth) {
+              } else if (isAvailable) {
                 textColor = isDark
                     ? AppColors.darkTextPrimary
                     : AppColors.textVeryDarkGrey;
@@ -1347,20 +1294,4 @@ class _DateDropdownUIState extends State<_DateDropdownUI> {
       ),
     );
   }
-}
-
-class _ScheduleItem {
-  final String id;
-  final String title;
-  final String subtitle;
-  final String time;
-  final String? description;
-
-  const _ScheduleItem({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.time,
-    this.description,
-  });
 }
