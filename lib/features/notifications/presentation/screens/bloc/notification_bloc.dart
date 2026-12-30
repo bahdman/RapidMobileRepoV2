@@ -77,6 +77,10 @@ class NotificationItem extends Equatable {
   final String time;
   final bool isRead;
   final NotificationType type;
+  final String? category;
+
+  /// What the notification is about, such as a job's ID.
+  final String? entityId;
 
   const NotificationItem({
     required this.id,
@@ -85,6 +89,8 @@ class NotificationItem extends Equatable {
     required this.time,
     this.isRead = false,
     required this.type,
+    this.category,
+    this.entityId,
   });
 
   NotificationItem copyWith({
@@ -102,6 +108,8 @@ class NotificationItem extends Equatable {
       time: time ?? this.time,
       isRead: isRead ?? this.isRead,
       type: type ?? this.type,
+      category: category,
+      entityId: entityId,
     );
   }
 
@@ -113,6 +121,8 @@ class NotificationItem extends Equatable {
       time: json['createdAt'] != null ? _formatTime(json['createdAt'] as String) : '',
       isRead: json['isRead'] as bool? ?? false,
       type: _parseType(json['category'] as String?),
+      category: json['category'] as String?,
+      entityId: json['entityId'] as String?,
     );
   }
 
@@ -158,7 +168,16 @@ class NotificationItem extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, title, description, time, isRead, type];
+  List<Object?> get props => [
+    id,
+    title,
+    description,
+    time,
+    isRead,
+    type,
+    category,
+    entityId,
+  ];
 }
 
 enum NotificationType { critical, settings, info, success }

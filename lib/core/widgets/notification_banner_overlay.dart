@@ -5,10 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:go_router/go_router.dart';
 import 'package:rapid_app/core/services/push_notification_service.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
-import 'package:rapid_app/route_names.dart';
 
 import 'package:rapid_app/features/notifications/presentation/screens/bloc/notification_bloc.dart';
 
@@ -74,8 +72,9 @@ class _NotificationBannerOverlayState
             child: _NotificationBannerCard(
               message: _activeMessage!,
               onTap: () {
+                final data = _activeMessage!.data;
                 _dismiss();
-                context.pushNamed(AppRoutes.notification);
+                context.read<PushNotificationService>().open(data);
               },
               onDismiss: _dismiss,
             )

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import 'package:rapid_app/core/config/api_config.dart';
 import 'package:rapid_app/core/models/issue.dart';
@@ -130,21 +131,44 @@ class ObdService {
     }
   }
 
-  Future<DiagnosticIssue> getCodeDetail(String code, {bool refresh = false}) async {
-    if (!refresh && _cache.containsKey(code)) {
-      return _cache[code]!;
+  /// Forgets this user's results. Call on sign-out.
+  void clearCache() => _cache.clear();
+
+  /// Asks the backend once per app session, because every lookup gets its own
+  /// `decodeResultId`. The stored copy is only for when there is no connection.
+  ///
+  /// [vehicleId] is one of the user's own vehicles.
+  Future<DiagnosticIssue> getCodeDetail(
+    String code, {
+    String? vehicleId,
+    bool refresh = false,
+  }) async {
+    final cacheKey = '$code/${vehicleId ?? ''}';
+    if (!refresh && _cache.containsKey(cacheKey)) {
+      return _cache[cacheKey]!;
     }
 
+    Future<Response> fetch({required bool refresh}) => _apiService.get(
+      ApiConfig.obdCodeDetail(code),
+      queryParameters: {'vehicleId': ?vehicleId},
+      options: CacheOptions.build(
+        cache: true,
+        policy: CachePolicy.persistent,
+        duration: const Duration(days: 30),
+        refresh: refresh,
+      ),
+    );
+
     try {
-      final response = await _apiService.get(
-        ApiConfig.obdCodeDetail(code),
-        options: CacheOptions.build(
-          cache: true,
-          policy: CachePolicy.persistent,
-          duration: const Duration(days: 30),
-          refresh: refresh,
-        ),
-      );
+      var isStored = false;
+      Response response;
+      try {
+        response = await fetch(refresh: true);
+      } on DioException catch (e) {
+        if (e.response != null) rethrow;
+        response = await fetch(refresh: false);
+        isStored = true;
+      }
 
       final data = response.data;
       if (data == null) {
@@ -250,9 +274,13 @@ class ObdService {
         unsafeToDrive:
             localIssue?.unsafeToDrive ??
             (severity == DiagnosticSeverity.critical),
+        // A stored result can be old, or another user's
+        decodeResultId: isStored ? null : jsonMap['decodeResultId'] as String?,
+        suggestedCategory:
+            jsonMap['suggestedCategory'] as Map<String, dynamic>?,
       );
 
-      _cache[code] = result;
+      if (!isStored) _cache[cacheKey] = result;
       return result;
     } catch (e) {
       final localIssue = IssueDatabase.getIssue(code);

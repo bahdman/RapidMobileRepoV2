@@ -16,6 +16,25 @@ class AppRoutes {
   static const String home = 'home';
   static const String history = 'history';
   static const String account = 'account';
+  static const String repairs = 'repairs';
+
+  // Provider tabs
+  static const String providerHome = 'provider';
+  static const String providerJobs = 'provider-jobs';
+  static const String providerEarnings = 'provider-earnings';
+  static const String providerProfile = 'provider-profile';
+
+  // Marketplace
+  static const String vehicles = 'vehicles';
+  static const String describeProblem = 'describe-problem';
+  static const String problem = 'problem';
+  static const String job = 'job';
+  static const String jobChat = 'job-chat';
+  static const String followUp = 'follow-up';
+  static const String becomeProvider = 'become-provider';
+  static const String providerSection = 'provider-section';
+  static const String blockedPeople = 'blocked-people';
+  static const String myReports = 'my-reports';
 
   // Features
   static const String notification = 'notification';

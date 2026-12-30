@@ -27,6 +27,10 @@ import 'package:rapid_app/features/auth/data/datasources/auth_remote_data_source
 import 'package:rapid_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:rapid_app/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
+import 'package:rapid_app/features/marketplace/marketplace_navigation.dart';
+import 'package:rapid_app/features/marketplace/presentation/widgets/maps.dart';
+import 'package:rapid_app/features/marketplace/state/marketplace.dart';
 import 'package:rapid_app/route_names.dart';
 import 'package:rapid_app/router.dart';
 import 'package:rapid_app/core/utils/snackbar_utils.dart';
@@ -59,6 +63,8 @@ void main() async {
   final userService = UserService(apiService);
   final scheduleService = ScheduleService(apiService);
   final sessionService = SessionService(apiService);
+  final marketplace = Marketplace(apiService, sharedPrefsHelper);
+  await MapSupport.check();
 
   // Initialize FCM permissions and listeners (non-blocking)
   unawaited(pushNotificationService.initialize());
@@ -87,6 +93,7 @@ void main() async {
         RepositoryProvider.value(value: userService),
         RepositoryProvider.value(value: scheduleService),
         RepositoryProvider.value(value: sessionService),
+        RepositoryProvider.value(value: marketplace),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -114,23 +121,73 @@ void main() async {
 }
 
 class MainApp extends StatefulWidget {
-  final dynamic router;
+  final GoRouter router;
   const MainApp({super.key, required this.router});
 
   @override
   State<MainApp> createState() => _MainAppState();
 }
 
-class _MainAppState extends State<MainApp> {
+class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   late final StreamSubscription<AuthEvent> _authSubscription;
+  late final Marketplace _marketplace = context.read<Marketplace>();
+  late final PushNotificationService _push = context
+      .read<PushNotificationService>();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _authSubscription = AuthEventBus.instance.stream.listen(_onAuthEvent);
+    _push.opened.addListener(_openTappedNotification);
+    // A tap that started the app waits until the first real screen is there
+    widget.router.routerDelegate.addListener(_openTappedNotification);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _marketplace.enterForeground();
+    } else if (state == AppLifecycleState.paused) {
+      _marketplace.enterBackground();
+    }
+  }
+
+  void _openTappedNotification() {
+    if (_push.opened.value == null || !_marketplace.isSignedIn) return;
+    if (!_isInsideApp()) return;
+    final data = _push.takeOpened()!;
+    final target = notificationTarget(
+      data['category']?.toString(),
+      data['entity_id']?.toString(),
+      data['audience']?.toString(),
+    );
+    // The router may be in the middle of a change
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (target == null) {
+        widget.router.pushNamed(AppRoutes.notification);
+      } else {
+        openNotificationTarget(widget.router, _marketplace.prefs, target);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Whether the user is past the splash and sign-in screens.
+  bool _isInsideApp() {
+    final open = widget.router.routerDelegate.currentConfiguration;
+    if (open.isEmpty) return false;
+    final first = open.matches.first;
+    return first is ShellRouteMatch;
+  }
+
+  void _signOutOfMarketplace() {
+    context.read<ObdService>().clearCache();
+    unawaited(_marketplace.signOut());
   }
 
   void _onAuthEvent(AuthEvent event) {
+    _signOutOfMarketplace();
     final (title, message) = switch (event) {
       AuthEvent.sessionExpired => (
         'Session Expired',
@@ -186,6 +243,9 @@ class _MainAppState extends State<MainApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _push.opened.removeListener(_openTappedNotification);
+    widget.router.routerDelegate.removeListener(_openTappedNotification);
     _authSubscription.cancel();
     super.dispose();
   }
@@ -207,9 +267,13 @@ class _MainAppState extends State<MainApp> {
               themeMode: themeMode,
               routerConfig: widget.router,
               builder: (context, routerChild) {
-                return OfflineBannerOverlay(
-                  child: NotificationBannerOverlay(
-                    child: routerChild ?? const SizedBox.shrink(),
+                return BlocListener<AuthBloc, AuthState>(
+                  listenWhen: (_, state) => state is AuthLoggedOut,
+                  listener: (_, _) => _signOutOfMarketplace(),
+                  child: OfflineBannerOverlay(
+                    child: NotificationBannerOverlay(
+                      child: routerChild ?? const SizedBox.shrink(),
+                    ),
                   ),
                 );
               },

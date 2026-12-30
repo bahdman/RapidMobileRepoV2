@@ -211,6 +211,9 @@ class TokenRefreshInterceptor extends Interceptor {
           // Logout names the refresh token, which has just been replaced.
           data: options.uri.path == ApiConfig.appAuthLogout && data is Map
               ? {...data, 'refreshToken': _prefs.getRefreshToken()}
+              : data is FormData
+              // A form can only be sent once, so an upload needs a copy
+              ? data.clone()
               : data,
         ),
       );

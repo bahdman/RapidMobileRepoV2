@@ -11,6 +11,8 @@ import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/features/bluetooth/presentation/screens/bloc/bluetooth_bloc.dart';
 import 'package:rapid_app/features/home/presentation/screens/code_search_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/home_cards.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/vehicles_screen.dart';
 import 'package:rapid_app/features/notifications/presentation/screens/bloc/notification_bloc.dart';
 import 'package:rapid_app/route_names.dart';
 
@@ -25,6 +27,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<ObdHistoryItem> _historyItems = [];
   bool _isLoading = false;
+  final _marketplaceCards = GlobalKey<MarketplaceHomeCardsState>();
 
   @override
   void initState() {
@@ -94,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: TabBarView(
                   children: [
                     _recentScansList().animate().fadeIn(delay: 200.ms).slideY(begin: 0.1, end: 0, curve: Curves.easeOutQuart),
-                    const Center(child: Text('Vehicle Health Content')).animate().fadeIn(delay: 200.ms),
+                    const VehicleList().animate().fadeIn(delay: 200.ms),
                   ],
                 ),
               ),
@@ -106,42 +109,38 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _recentScansList() {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
+    final marketplace = MarketplaceHomeCards(key: _marketplaceCards);
     final Widget child;
-    if (_historyItems.isEmpty) {
-      child = LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight,
-              ),
-              child: Center(
-                child: Text(
-                  'No recent scans found.',
-                  style: TextStyle(
-                    color: AppColors.textMediumGrey,
-                    fontSize: 15.sp,
-                    fontWeight: FontWeight.w500,
+    if (_isLoading || _historyItems.isEmpty) {
+      child = ListView(
+        padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 24.h),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          marketplace,
+          SizedBox(height: 48.h),
+          Center(
+            child: _isLoading
+                ? const CircularProgressIndicator()
+                : Text(
+                    'No recent scans found.',
+                    style: TextStyle(
+                      color: AppColors.textMediumGrey,
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-              ),
-            ),
-          );
-        },
+          ),
+        ],
       );
     } else {
       child = ListView.separated(
         padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 24.h),
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _historyItems.length,
-        separatorBuilder: (_, __) => SizedBox(height: 24.h),
+        itemCount: _historyItems.length + 1,
+        separatorBuilder: (_, index) => SizedBox(height: index == 0 ? 8.h : 24.h),
         itemBuilder: (context, index) {
-          final item = _historyItems[index];
+          if (index == 0) return marketplace;
+          final item = _historyItems[index - 1];
           
           final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
           String dateStr = '${months[item.searchedAt.month - 1]} ${item.searchedAt.day}, ${item.searchedAt.year}';
@@ -162,7 +161,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => _loadHistory(refresh: true),
+      onRefresh: () => Future.wait([
+        _loadHistory(refresh: true),
+        ?_marketplaceCards.currentState?.reload(),
+      ]),
       color: AppColors.primary,
       child: child,
     );
@@ -418,7 +420,7 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
                 ),
                 tabs: const [
                   Tab(text: 'Recent scans'),
-                  Tab(text: 'Vehicle Health'),
+                  Tab(text: 'My vehicles'),
                 ],
               ),
             ),

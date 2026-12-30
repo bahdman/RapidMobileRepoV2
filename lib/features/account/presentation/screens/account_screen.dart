@@ -11,6 +11,7 @@ import 'package:rapid_app/core/widgets/rapid_auth_animation.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:rapid_app/features/auth/presentation/bloc/auth_state.dart';
+import 'package:rapid_app/features/marketplace/presentation/provider/provider_entry.dart';
 import 'package:rapid_app/route_names.dart';
 import 'package:rapid_app/core/services/user_service.dart';
 import 'package:rapid_app/core/widgets/user_avatar.dart';
@@ -161,6 +162,9 @@ class _AccountScreenState extends State<AccountScreen> {
                           ),
                         ),
                         SizedBox(height: 24.h),
+
+                        const ProviderEntry(),
+                        SizedBox(height: 4.h),
 
                         // Section 1: Profile & Subscription
                         _buildGroupedCard([

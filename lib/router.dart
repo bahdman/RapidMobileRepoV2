@@ -32,6 +32,18 @@ import 'package:rapid_app/features/auth/presentation/screens/create_account_scre
 import 'package:rapid_app/features/auth/presentation/screens/account_success_screen.dart';
 import 'package:rapid_app/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:rapid_app/features/onboarding/presentation/screens/splash_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/chat/chat_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/common/safety_screens.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/describe_problem_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/follow_up_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/problem_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/repairs_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/vehicles_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/job/job_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/provider/become_provider_screen.dart';
+import 'package:rapid_app/features/marketplace/presentation/provider/provider_shell.dart';
+import 'package:rapid_app/features/marketplace/presentation/provider/provider_tabs.dart';
+import 'package:rapid_app/features/marketplace/presentation/provider/sections.dart';
 import 'package:rapid_app/route_names.dart';
 import 'package:rapid_app/core/models/issue.dart';
 import 'package:rapid_app/features/auth/data/models/auth_models.dart';
@@ -112,6 +124,20 @@ GoRouter buildRouter(String initialRoute) {
               ),
             ],
           ),
+          // Repairs
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/${AppRoutes.repairs}',
+                name: AppRoutes.repairs,
+                pageBuilder: (context, state) => _tabFadeSlideUpTransition(
+                  context: context,
+                  state: state,
+                  child: const RepairsScreen(),
+                ),
+              ),
+            ],
+          ),
           // History
           StatefulShellBranch(
             routes: [
@@ -141,6 +167,119 @@ GoRouter buildRouter(String initialRoute) {
             ],
           ),
         ],
+      ),
+
+      // The provider's side of the app
+      StatefulShellRoute(
+        builder: (context, state, navigationShell) =>
+            ProviderShell(child: navigationShell),
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            _AnimatedBranchContainer(
+              currentIndex: navigationShell.currentIndex,
+              children: children,
+            ),
+        branches: [
+          for (final (name, screen) in const [
+            (AppRoutes.providerHome, ProviderHomeScreen()),
+            (AppRoutes.providerJobs, ProviderJobsScreen()),
+            (AppRoutes.providerEarnings, ProviderEarningsScreen()),
+            (AppRoutes.providerProfile, ProviderProfileScreen()),
+          ])
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/$name',
+                  name: name,
+                  pageBuilder: (context, state) => _tabFadeSlideUpTransition(
+                    context: context,
+                    state: state,
+                    child: screen,
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.vehicles}',
+        name: AppRoutes.vehicles,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const VehiclesScreen(),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.describeProblem}',
+        name: AppRoutes.describeProblem,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => DescribeProblemScreen(
+          args: state.extra as DescribeArgs? ?? const DescribeArgs(),
+        ),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.problem}/:id',
+        name: AppRoutes.problem,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            ProblemScreen(issueId: state.pathParameters['id']!),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.job}/:id',
+        name: AppRoutes.job,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            JobScreen(id: state.pathParameters['id']!),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.job}/:id/chat',
+        name: AppRoutes.jobChat,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            ChatScreen(requestId: state.pathParameters['id']!),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.followUp}/:id',
+        name: AppRoutes.followUp,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            FollowUpScreen(id: state.pathParameters['id']!),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.becomeProvider}',
+        name: AppRoutes.becomeProvider,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const BecomeProviderScreen(),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.providerSection}/:section',
+        name: AppRoutes.providerSection,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => ProviderSectionScreen(
+          section:
+              ProviderSection.values.asNameMap()[state
+                  .pathParameters['section']] ??
+              ProviderSection.about,
+        ),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.blockedPeople}',
+        name: AppRoutes.blockedPeople,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const BlockedPeopleScreen(),
+      ),
+
+      GoRoute(
+        path: '/${AppRoutes.myReports}',
+        name: AppRoutes.myReports,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const MyReportsScreen(),
       ),
 
       GoRoute(

@@ -9,6 +9,7 @@ import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/theme/app_text_styles.dart';
 import 'package:rapid_app/core/models/issue.dart';
 import 'package:rapid_app/core/services/obd_service.dart';
+import 'package:rapid_app/features/marketplace/presentation/customer/find_provider_card.dart';
 
 class IssueDetailScreen extends StatelessWidget {
   final String issueCode;
@@ -66,6 +67,8 @@ class IssueDetailScreen extends StatelessWidget {
                   _buildRepairCostSection(context, issue),
                   SizedBox(height: 10.h),
                   _buildPossibleCauseSection(context, issue),
+                  SizedBox(height: 10.h),
+                  FindProviderCard(issue),
                   SizedBox(height: 32.h),
                   Text('Rapid V1.2', style: AppTextStyles.rapidVersion),
                 ],

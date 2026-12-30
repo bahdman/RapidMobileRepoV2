@@ -6,6 +6,9 @@ import 'package:flutter_svg/svg.dart';
 import 'package:rapid_app/core/config/app_assets.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/widgets/rapid_app_bar.dart';
+import 'package:go_router/go_router.dart';
+import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
+import 'package:rapid_app/features/marketplace/marketplace_navigation.dart';
 import 'bloc/notification_bloc.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -77,6 +80,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 return GestureDetector(
                   onTap: () {
                     context.read<NotificationBloc>().add(MarkSingleAsRead(item.id));
+                    final target = notificationTarget(item.category, item.entityId);
+                    if (target == null) return;
+                    openNotificationTarget(
+                      GoRouter.of(context),
+                      context.read<SharedPrefsHelper>(),
+                      target,
+                    );
                   },
                   child: _notificationCard(context, item),
                 )

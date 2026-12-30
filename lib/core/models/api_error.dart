@@ -44,6 +44,39 @@ abstract final class ApiErrorCode {
   // Profile
   static const emailChangeRequiresVerification =
       'EMAIL_CHANGE_REQUIRES_VERIFICATION';
+
+  // Marketplace
+  static const providerIncomplete = 'PROVIDER_INCOMPLETE';
+  static const providerStatusInvalid = 'PROVIDER_STATUS_INVALID';
+  static const providerChangePending = 'PROVIDER_CHANGE_PENDING';
+  static const providerExists = 'PROVIDER_EXISTS';
+  static const providerUnavailable = 'PROVIDER_UNAVAILABLE';
+  static const providerBusy = 'PROVIDER_BUSY';
+  static const payoutsNotConfigured = 'PAYOUTS_NOT_CONFIGURED';
+  static const fileInvalid = 'FILE_INVALID';
+  static const fileTypeNotAllowed = 'FILE_TYPE_NOT_ALLOWED';
+  static const fileTooLarge = 'FILE_TOO_LARGE';
+  static const vehicleLimitReached = 'VEHICLE_LIMIT_REACHED';
+  static const vehicleInUse = 'VEHICLE_IN_USE';
+  static const issueLimitReached = 'ISSUE_LIMIT_REACHED';
+  static const issueNotOpen = 'ISSUE_NOT_OPEN';
+  static const issueHasActiveRequest = 'ISSUE_HAS_ACTIVE_REQUEST';
+  static const phoneRequired = 'PHONE_REQUIRED';
+  static const callOutFeeChanged = 'CALL_OUT_FEE_CHANGED';
+  static const requestStatusInvalid = 'REQUEST_STATUS_INVALID';
+  static const timeChanged = 'TIME_CHANGED';
+  static const quoteChanged = 'QUOTE_CHANGED';
+  static const stayChanged = 'STAY_CHANGED';
+  static const arrivalCodeInvalid = 'ARRIVAL_CODE_INVALID';
+  static const arrivalCodeLocked = 'ARRIVAL_CODE_LOCKED';
+  static const priceAboveQuote = 'PRICE_ABOVE_QUOTE';
+  static const laterJobLimitReached = 'LATER_JOB_LIMIT_REACHED';
+  static const carLimitReached = 'CAR_LIMIT_REACHED';
+  static const chatClosed = 'CHAT_CLOSED';
+  static const trackingNotActive = 'TRACKING_NOT_ACTIVE';
+  static const reviewNotAllowed = 'REVIEW_NOT_ALLOWED';
+  static const reportExists = 'REPORT_EXISTS';
+  static const followUpClosed = 'FOLLOW_UP_CLOSED';
 }
 
 /// What the user sees for each code. Codes that are missing here fall back to
@@ -83,6 +116,46 @@ const Map<String, String> _messages = {
   ApiErrorCode.scheduleInPast: 'Choose a future date and time',
   ApiErrorCode.emailChangeRequiresVerification:
       'Confirm your new email with a code before saving it.',
+  ApiErrorCode.providerIncomplete: 'Some details are still missing.',
+  ApiErrorCode.providerStatusInvalid:
+      "That isn't possible right now. We've loaded your latest status.",
+  ApiErrorCode.providerChangePending:
+      'An earlier change is still being reviewed.',
+  ApiErrorCode.providerUnavailable:
+      'This provider is no longer available. Choose another one.',
+  ApiErrorCode.providerBusy: 'Finish your current job first.',
+  ApiErrorCode.payoutsNotConfigured:
+      'Bank details are unavailable right now. Try again later.',
+  ApiErrorCode.fileInvalid: 'That file expired. Please add it again.',
+  ApiErrorCode.fileTypeNotAllowed: 'That kind of file is not accepted.',
+  ApiErrorCode.fileTooLarge: 'That file is too large. Choose a smaller one.',
+  ApiErrorCode.vehicleLimitReached: 'You can save up to 10 vehicles.',
+  ApiErrorCode.vehicleInUse:
+      'This vehicle is part of an open problem. Close that first.',
+  ApiErrorCode.issueLimitReached:
+      'You already have 3 open problems. Close one to add another.',
+  ApiErrorCode.issueNotOpen: 'This problem is no longer open.',
+  ApiErrorCode.issueHasActiveRequest:
+      'A provider has already been asked about this problem.',
+  ApiErrorCode.phoneRequired: 'Add your phone number to continue.',
+  ApiErrorCode.callOutFeeChanged: 'The call-out fee has changed.',
+  ApiErrorCode.requestStatusInvalid:
+      'This job has moved on. Here is where it is now.',
+  ApiErrorCode.timeChanged: 'A different time was proposed. Check it first.',
+  ApiErrorCode.quoteChanged: 'A newer quote arrived. Check it first.',
+  ApiErrorCode.stayChanged: 'The date was changed. Check it first.',
+  ApiErrorCode.arrivalCodeInvalid:
+      'That code is wrong. Ask the customer to read it again.',
+  ApiErrorCode.arrivalCodeLocked:
+      'Too many wrong codes. Ask the customer to get a new one in the app.',
+  ApiErrorCode.priceAboveQuote:
+      'The price is higher than the accepted quote. Send a new quote first.',
+  ApiErrorCode.laterJobLimitReached: 'You already have 5 later jobs.',
+  ApiErrorCode.carLimitReached: '3 cars are already staying with you.',
+  ApiErrorCode.chatClosed: 'This chat is closed.',
+  ApiErrorCode.reviewNotAllowed: 'This can no longer be reviewed.',
+  ApiErrorCode.reportExists: 'You have already reported this.',
+  ApiErrorCode.followUpClosed: 'This question has already been answered.',
 };
 
 /// Throws when a response with a success status says the request failed. Used

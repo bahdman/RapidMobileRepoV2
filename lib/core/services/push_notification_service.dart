@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -41,7 +42,28 @@ class PushNotificationService {
   Stream<RemoteMessage> get foregroundMessageStream =>
       _foregroundMessageController.stream;
 
+  /// The data of a notification the user tapped, until [takeOpened] takes it.
+  final ValueNotifier<Map<String, dynamic>?> opened = ValueNotifier(null);
+
   PushNotificationService(this._deviceService, this._prefsHelper);
+
+  /// Call when the user taps a notification.
+  void open(Map<String, dynamic> data) => opened.value = {...data};
+
+  Map<String, dynamic>? takeOpened() {
+    final data = opened.value;
+    opened.value = null;
+    return data;
+  }
+
+  void _openPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    try {
+      open(jsonDecode(payload) as Map<String, dynamic>);
+    } catch (e) {
+      debugPrint('[PushNotificationService] Unreadable payload: ${e.runtimeType}');
+    }
+  }
 
   /// Initializes permissions, local notifications plugin, and FCM listeners.
   Future<void> initialize() async {
@@ -90,14 +112,14 @@ class PushNotificationService {
       // 5. Handle clicks/interactions when app is opened via a notification click
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
         debugPrint('[PushNotificationService] App opened via notification: ${message.data}');
-        // Emit so the overlay can handle navigation if needed
-        _foregroundMessageController.add(message);
+        open(message.data);
       });
 
       // 6. Handle initial message (app terminated, opened via notification click)
       final initialMessage = await _fcm.getInitialMessage();
       if (initialMessage != null) {
         debugPrint('[PushNotificationService] Launched from terminated state: ${initialMessage.data}');
+        open(initialMessage.data);
       }
     } catch (e) {
       debugPrint('[PushNotificationService] Initialization error: $e');
@@ -117,7 +139,15 @@ class PushNotificationService {
       iOS: initSettingsIOS,
     );
 
-    await _localNotifications.initialize(initSettings);
+    await _localNotifications.initialize(
+      initSettings,
+      onDidReceiveNotificationResponse: (response) =>
+          _openPayload(response.payload),
+    );
+    final launch = await _localNotifications.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) {
+      _openPayload(launch!.notificationResponse?.payload);
+    }
 
     // Create Android channel (no-op on other platforms)
     final androidPlugin = _localNotifications
@@ -156,6 +186,7 @@ class PushNotificationService {
       notification.title,
       notification.body,
       notificationDetails,
+      payload: jsonEncode(message.data),
     );
   }
 
@@ -259,5 +290,6 @@ class PushNotificationService {
 
   void dispose() {
     _foregroundMessageController.close();
+    opened.dispose();
   }
 }

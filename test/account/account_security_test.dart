@@ -16,9 +16,11 @@ import 'package:rapid_app/features/account/presentation/screens/change_password_
 import 'package:rapid_app/features/account/presentation/screens/profile_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/sessions_screen.dart';
 import 'package:rapid_app/features/account/presentation/screens/settings_screen.dart';
+import 'package:rapid_app/features/marketplace/state/marketplace.dart';
 import 'package:rapid_app/route_names.dart';
 
 import '../auth/auth_test_helpers.dart';
+import '../marketplace/marketplace_test_helpers.dart' show FakeApi;
 
 DeviceSession _session(String id, {String? name, bool current = false}) =>
     DeviceSession(
@@ -160,6 +162,9 @@ void main() {
           ),
           RepositoryProvider<UserService>.value(value: users ?? _FakeUsers()),
           RepositoryProvider.value(value: savedPrefs),
+          RepositoryProvider(
+            create: (_) => Marketplace(FakeApi({}), savedPrefs),
+          ),
           RepositoryProvider<PushNotificationService>.value(
             value: FakePushService(),
           ),

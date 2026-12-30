@@ -73,14 +73,20 @@ class RapidButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    text,
-                    style: TextStyle(
-                      fontSize: fontSize ?? 16.sp,
-                      fontWeight: fontWeight ?? FontWeight.w700,
-                      color:
-                          textColor ??
-                          (isOutline ? defaultOutlineColor : Colors.white),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: fontSize ?? 16.sp,
+                          fontWeight: fontWeight ?? FontWeight.w700,
+                          color:
+                              textColor ??
+                              (isOutline ? defaultOutlineColor : Colors.white),
+                        ),
+                      ),
                     ),
                   ),
                   if (suffixIcon != null) ...[
@@ -96,12 +102,19 @@ class RapidButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[icon!, SizedBox(width: 8.w)],
-              Text(
-                text,
-                style: TextStyle(
-                  fontSize: fontSize ?? 16.sp,
-                  fontWeight: fontWeight ?? FontWeight.w700,
-                  color: textColor ?? (isOutline ? defaultOutlineColor : Colors.white),
+              // Shrinks only when the label is wider than the button.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: fontSize ?? 16.sp,
+                      fontWeight: fontWeight ?? FontWeight.w700,
+                      color: textColor ?? (isOutline ? defaultOutlineColor : Colors.white),
+                    ),
+                  ),
                 ),
               ),
               if (suffixIcon != null) ...[SizedBox(width: 8.w), suffixIcon!],

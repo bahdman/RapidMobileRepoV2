@@ -40,6 +40,11 @@ class DiagnosticIssue {
   final List<String> possibleCauses;
   final bool unsafeToDrive;
 
+  /// Names this lookup, so that a provider can be shown its result. Null when
+  /// the result did not come from the backend just now.
+  final String? decodeResultId;
+  final Map<String, dynamic>? suggestedCategory;
+
   const DiagnosticIssue({
     required this.code,
     required this.title,
@@ -49,5 +54,7 @@ class DiagnosticIssue {
     required this.estimatedCost,
     required this.possibleCauses,
     this.unsafeToDrive = false,
+    this.decodeResultId,
+    this.suggestedCategory,
   });
 }

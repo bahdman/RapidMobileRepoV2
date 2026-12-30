@@ -4,7 +4,11 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/config/app_assets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:rapid_app/features/marketplace/data/models/service_request.dart';
+import 'package:rapid_app/features/marketplace/presentation/job/job_tile.dart';
+import 'package:rapid_app/features/marketplace/state/marketplace.dart';
 
 class PageHolder extends StatefulWidget {
   final StatefulNavigationShell child;
@@ -17,11 +21,19 @@ class PageHolder extends StatefulWidget {
 }
 
 class _PageHolderState extends State<PageHolder> {
+  static const _accountIndex = 3;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<Marketplace>().enterForeground();
+  }
+
   @override
   void didUpdateWidget(PageHolder oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.child.currentIndex != widget.child.currentIndex) {
-      if (widget.child.currentIndex == 2) {
+      if (widget.child.currentIndex == _accountIndex) {
         PageHolder.lastActiveIndex = oldWidget.child.currentIndex;
       }
     }
@@ -31,8 +43,9 @@ class _PageHolderState extends State<PageHolder> {
   Widget build(BuildContext context) {
     final items = [
       {'asset': Assets.home, 'label': 'Home', 'index': 0},
-      {'asset': Assets.history, 'label': 'History', 'index': 1},
-      {'asset': Assets.account, 'label': 'Account', 'index': 2},
+      {'icon': Icons.car_repair_outlined, 'label': 'Repairs', 'index': 1},
+      {'asset': Assets.history, 'label': 'History', 'index': 2},
+      {'asset': Assets.account, 'label': 'Account', 'index': _accountIndex},
     ];
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -72,7 +85,7 @@ class _PageHolderState extends State<PageHolder> {
             behavior: HitTestBehavior.opaque,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 250),
-              padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 8.h),
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
               decoration: BoxDecoration(
                 color: isSelected
                     ? selectedBadgeBg
@@ -82,15 +95,34 @@ class _PageHolderState extends State<PageHolder> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SvgPicture.asset(
-                    item['asset'] as String,
-                    colorFilter: ColorFilter.mode(
-                      isSelected ? primaryColor : AppColors.textMediumGrey,
-                      BlendMode.srcIn,
+                  if (item['icon'] case final IconData icon)
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(
+                          icon,
+                          color: isSelected
+                              ? primaryColor
+                              : AppColors.textMediumGrey,
+                          size: 24.h,
+                        ),
+                        Positioned(
+                          top: -6.w,
+                          right: -14.w,
+                          child: const UnreadBadge(as: Actor.customer),
+                        ),
+                      ],
+                    )
+                  else
+                    SvgPicture.asset(
+                      item['asset'] as String,
+                      colorFilter: ColorFilter.mode(
+                        isSelected ? primaryColor : AppColors.textMediumGrey,
+                        BlendMode.srcIn,
+                      ),
+                      width: 24.w,
+                      height: 24.h,
                     ),
-                    width: 24.w,
-                    height: 24.h,
-                  ),
                   SizedBox(height: 4.h),
                   Text(
                     item['label'] as String,

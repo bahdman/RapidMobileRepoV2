@@ -8,6 +8,9 @@ import 'cache_service.dart';
 import 'device_info_service.dart';
 
 class ApiService {
+  /// Set in a request's `extra` to keep it out of the debug log.
+  static const noLogKey = 'no_log';
+
   final Dio _dio;
   final SharedPrefsHelper _prefs;
   late final MemoryCacheStore memoryCacheStore;
@@ -62,18 +65,7 @@ class ApiService {
       ),
       // 4. Log traffic in debug builds only. Bodies can contain passwords and
       //    tokens, and debugPrint still prints in release builds.
-      if (kDebugMode)
-        LogInterceptor(
-          request: true,
-          requestHeader: false,
-          requestBody: true,
-          responseHeader: false,
-          responseBody: true,
-          error: true,
-          logPrint: (Object object) {
-            debugPrint(object.toString());
-          },
-        ),
+      if (kDebugMode) _ApiLogInterceptor(),
     ]);
   }
 
@@ -122,4 +114,33 @@ class ApiService {
   }) async {
     return _dio.delete(path, data: data, options: options);
   }
+}
+
+/// Skips files, which would fill the log, and requests marked as private.
+class _ApiLogInterceptor extends LogInterceptor {
+  _ApiLogInterceptor()
+    : super(
+        requestHeader: false,
+        requestBody: true,
+        responseHeader: false,
+        responseBody: true,
+        logPrint: (Object object) => debugPrint(object.toString()),
+      );
+
+  bool _isPrivate(RequestOptions options) =>
+      options.extra[ApiService.noLogKey] == true;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) =>
+      _isPrivate(options)
+      ? handler.next(options)
+      : super.onRequest(options, handler);
+
+  @override
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) => _isPrivate(response.requestOptions)
+      ? handler.next(response)
+      : super.onResponse(response, handler);
 }

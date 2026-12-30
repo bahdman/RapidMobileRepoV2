@@ -18,6 +18,8 @@ class SharedPrefsHelper {
   static const _deviceVendorIdKey = 'device_vendor_id';
   static const _onboardingTokenKey = 'onboarding_token';
   static const _signedInWithGoogleKey = 'signed_in_with_google';
+  static const _providerModeKey = 'provider_mode';
+  static const _chatNoticeKey = 'chat_notice_seen';
   /// Set to true once the user has completed registration (OTP verified).
   static const _hasRegisteredKey = 'hasRegistered';
 
@@ -156,7 +158,26 @@ class SharedPrefsHelper {
     return _prefs.getBool(_signedInWithGoogleKey) ?? false;
   }
 
+  /// One account can be a customer and a provider. This is the side in use.
+  Future<void> setProviderMode(bool value) async {
+    await _prefs.setBool(_providerModeKey, value);
+  }
+
+  bool isProviderMode() {
+    return _prefs.getBool(_providerModeKey) ?? false;
+  }
+
+  /// The user has seen that RAPID can read a chat after a report.
+  Future<void> setChatNoticeSeen() async {
+    await _prefs.setBool(_chatNoticeKey, true);
+  }
+
+  bool hasSeenChatNotice() {
+    return _prefs.getBool(_chatNoticeKey) ?? false;
+  }
+
   Future<void> clearAuth() async {
+    await _prefs.remove(_providerModeKey);
     await _prefs.remove(_tokenKey);
     await _prefs.remove(_refreshTokenKey);
     await _prefs.remove(_accessTokenExpiryKey);

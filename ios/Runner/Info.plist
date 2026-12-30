@@ -102,10 +102,21 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Rapid needs local network access to connect to WiFi-based OBD-II adapters.</string>
 
+	<!-- Marketplace: finding providers and sharing a trip -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Rapid uses your location to find providers near you, and to show a customer where you are while you travel to them.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Rapid uses the camera for photos of your vehicle, repairs and documents.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rapid lets you choose photos of your vehicle, repairs and documents.</string>
+	<key>GMSApiKey</key>
+	<string>$(MAPS_API_KEY)</string>
+
 	<!-- Push Notifications background mode -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>location</string>
 		<string>remote-notification</string>
 	</array>
 </dict>

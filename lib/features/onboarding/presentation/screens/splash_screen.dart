@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:rapid_app/core/config/app_assets.dart';
 import 'package:rapid_app/core/services/push_notification_service.dart';
 import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
+import 'package:rapid_app/features/marketplace/marketplace_navigation.dart';
 import 'package:rapid_app/route_names.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -46,7 +47,7 @@ class _SplashScreenState extends State<SplashScreen>
           context
               .read<PushNotificationService>()
               .registerDevice();
-          context.goNamed(AppRoutes.home);
+          context.goNamed(homeRouteFor(prefs));
         } else if (hasCompletedOnboarding) {
           context.goNamed(AppRoutes.auth);
         } else {
