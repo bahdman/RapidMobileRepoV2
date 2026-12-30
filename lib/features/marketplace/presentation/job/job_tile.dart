@@ -32,6 +32,11 @@ class JobTile extends StatelessWidget {
     final isProvider = as == Actor.provider;
     final isNew = job.status == RequestStatus.requested;
     final expiresAt = job.expiresAt;
+    // The car comes first: the service is often the same, and long
+    final about = [
+      job.vehicle,
+      if (job.name != null) job.categoryName,
+    ].nonNulls.join(' · ');
     return MarketCard(
       borderColor: isNew && isProvider ? Tone.warn : null,
       onTap: () async {
@@ -41,8 +46,12 @@ class JobTile extends StatelessWidget {
       child: Row(
         children: [
           isProvider
-              ? const IconBadge(Icons.directions_car_outlined, size: 52)
-              : Face(job.facePhotoFileId),
+              ? IconBadge(
+                  Icons.directions_car_outlined,
+                  size: 48,
+                  color: statusColor(job.status),
+                )
+              : Face(job.facePhotoFileId, size: 48),
           SizedBox(width: 14.w),
           Expanded(
             child: Column(
@@ -57,32 +66,15 @@ class JobTile extends StatelessWidget {
                         maxLines: 1,
                       ),
                     ),
-                    UnreadBadge(requestId: job.id),
-                  ],
-                ),
-                Muted(
-                  [
-                    if (job.name != null) job.categoryName,
-                    job.vehicle,
-                  ].nonNulls.join(' · '),
-                  maxLines: 1,
-                  size: 13,
-                ),
-                gap(8),
-                Wrap(
-                  spacing: 8.w,
-                  runSpacing: 4.h,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Pill(
-                      statusLabel(job.status, isProvider: isProvider),
-                      color: statusColor(job.status),
-                    ),
+                    SizedBox(width: 8.w),
                     if (isNew && expiresAt != null)
                       Countdown(
                         until: expiresAt,
-                        builder: (_, left) =>
-                            Muted('${countdownText(left)} left', size: 13),
+                        builder: (_, left) => Txt.strong(
+                          countdownText(left),
+                          size: 14,
+                          color: Tone.warn,
+                        ),
                       )
                     else
                       Muted(
@@ -91,15 +83,31 @@ class JobTile extends StatelessWidget {
                             : job.agreedAt != null
                             ? dateTimeText(job.agreedAt)
                             : agoText(job.sentAt),
-                        size: 13,
+                        size: 12.5,
                       ),
+                  ],
+                ),
+                if (about.isNotEmpty) ...[
+                  gap(3),
+                  Muted(about, maxLines: 1, size: 13.5),
+                ],
+                gap(10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Pill(
+                        statusLabel(job.status, isProvider: isProvider),
+                        color: statusColor(job.status),
+                      ),
+                    ),
+
+                    UnreadBadge(requestId: job.id),
                   ],
                 ),
               ],
             ),
           ),
-          SizedBox(width: 4.w),
-          Icon(Icons.chevron_right_rounded, color: context.mutedColor),
         ],
       ),
     );
@@ -151,6 +159,9 @@ class JobList extends StatefulWidget {
   final Widget empty;
   final List<Widget> header;
 
+  /// Shows no more than this, with the ones that wait for an answer first.
+  final int? limit;
+
   /// Runs together with loading the first page.
   final Future<void> Function()? alsoLoad;
 
@@ -160,6 +171,7 @@ class JobList extends StatefulWidget {
     required this.past,
     required this.empty,
     this.header = const [],
+    this.limit,
     this.alsoLoad,
   });
 
@@ -194,15 +206,23 @@ class _JobListState extends State<JobList> {
     super.dispose();
   }
 
+  List<RequestListItem> _limited(List<RequestListItem> jobs) {
+    final limit = widget.limit;
+    if (limit == null) return jobs;
+    bool isNew(RequestListItem job) => job.status == RequestStatus.requested;
+    return [
+      ...jobs.where(isNew),
+      ...jobs.where((job) => !isNew(job)),
+    ].take(limit).toList();
+  }
+
   @override
   Widget build(BuildContext context) => PagedList<RequestListItem>(
     key: _list,
     load: (skip) async {
-      final jobs = _market.requests.list(
-        widget.as,
-        past: widget.past,
-        skip: skip,
-      );
+      final jobs = _market.requests
+          .list(widget.as, past: widget.past, skip: skip)
+          .then(_limited);
       if (skip > 0 || widget.alsoLoad == null) return jobs;
       return (await Future.wait<Object?>([jobs, widget.alsoLoad!()])).first
           as List<RequestListItem>;

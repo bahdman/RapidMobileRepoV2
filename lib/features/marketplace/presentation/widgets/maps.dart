@@ -186,17 +186,18 @@ class _PlacePickerState extends State<PlacePicker> {
 
   Future<void> _openMap() async {
     final value = widget.value;
-    final picked = await Navigator.of(context, rootNavigator: true).push<LatLng>(
-      MaterialPageRoute(
-        builder: (_) => _MapPinScreen(
-          // Lagos, when there is no position at all
-          start: value == null
-              ? const LatLng(6.5244, 3.3792)
-              : LatLng(value.latitude, value.longitude),
-          startZoom: value == null ? 11 : 17,
-        ),
-      ),
-    );
+    final picked = await Navigator.of(context, rootNavigator: true)
+        .push<LatLng>(
+          MaterialPageRoute(
+            builder: (_) => _MapPinScreen(
+              // Lagos, when there is no position at all
+              start: value == null
+                  ? const LatLng(6.5244, 3.3792)
+                  : LatLng(value.latitude, value.longitude),
+              startZoom: value == null ? 11 : 17,
+            ),
+          ),
+        );
     if (picked == null || !mounted) return;
     setState(() {
       _locating = true;
@@ -235,8 +236,10 @@ class _PlacePickerState extends State<PlacePicker> {
                           ? 'Location not set'
                           : 'Location set',
                     ),
-                    if (line.isNotEmpty && !_locating)
+                    if (line.isNotEmpty && !_locating) ...[
+                      gap(3),
                       Muted(line, maxLines: 2, size: 13),
+                    ],
                   ],
                 ),
               ),

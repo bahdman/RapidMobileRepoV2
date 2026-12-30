@@ -137,6 +137,7 @@ class _AccountCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Txt.strong(account.bankName),
+                  gap(3),
                   Muted('${account.accountName}\n•••• ${account.lastFour}'),
                 ],
               ),

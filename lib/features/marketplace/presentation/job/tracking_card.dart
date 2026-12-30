@@ -135,9 +135,8 @@ class _TrackingCardState extends State<TrackingCard>
       return Note(
         _ended
             ? 'The map is no longer available, but the job goes on.'
-            : 'You will see them on the way here once they share their '
-                  'location.',
-        title: '${widget.providerName} is on the way',
+            : 'You will see ${widget.providerName} on a map here once they '
+                  'share their location.',
         icon: Icons.navigation_rounded,
       );
     }
@@ -190,13 +189,11 @@ class _TrackingCardState extends State<TrackingCard>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Txt(
-                        arrivalText(
-                          position,
-                          _sincePosition.elapsed,
-                        ),
+                        arrivalText(position, _sincePosition.elapsed),
                         size: 17,
                         weight: FontWeight.w700,
                       ),
+                      gap(3),
                       Muted(
                         isOld
                             ? 'Last seen '

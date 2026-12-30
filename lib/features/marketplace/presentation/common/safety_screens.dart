@@ -36,6 +36,7 @@ class BlockedPeopleScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Txt.strong(person.firstName),
+                    gap(3),
                     Muted('Blocked ${dateText(person.blockedAt)}'),
                   ],
                 ),
@@ -77,7 +78,8 @@ class MyReportsScreen extends StatelessWidget {
       empty: const EmptyView(
         icon: Icons.flag_outlined,
         title: 'No reports',
-        text: 'You can report a job, a person or a message from the job itself.',
+        text:
+            'You can report a job, a person or a message from the job itself.',
       ),
       itemBuilder: (context, report, _) => MarketCard(
         child: Column(

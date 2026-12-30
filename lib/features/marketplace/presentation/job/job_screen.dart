@@ -120,7 +120,7 @@ class _JobView extends StatelessWidget {
         }.contains(job.status);
 
     return MarketScaffold(
-      title: job.categoryName.isEmpty ? 'Job' : job.categoryName,
+      title: job.isProviderView ? 'Job' : 'Your repair',
       actions: [
         PopupMenuButton<String>(
           icon: Icon(Icons.more_vert_rounded, color: context.textColor),
@@ -148,8 +148,7 @@ class _JobView extends StatelessWidget {
                     child: AsyncButton(
                       text: actionLabel(secondary, job),
                       outline: true,
-                      onPressed: () =>
-                          performAction(context, cubit, secondary),
+                      onPressed: () => performAction(context, cubit, secondary),
                     ),
                   ),
                   SizedBox(width: 10.w),
@@ -226,9 +225,8 @@ class _JobView extends StatelessWidget {
             if (job.quotes.length > 1 ||
                 (quote != null && job.report != null)) ...[
               SectionTitle(job.report == null ? 'Earlier quotes' : 'Quotes'),
-              for (final old in job.report == null
-                  ? job.quotes.skip(1)
-                  : job.quotes)
+              for (final old
+                  in job.report == null ? job.quotes.skip(1) : job.quotes)
                 QuoteCard(cubit, job, old),
             ],
             if (job.history.isNotEmpty) ...[

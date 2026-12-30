@@ -104,8 +104,7 @@ class _RepairReportEditorScreenState extends State<RepairReportEditorScreen> {
   Future<void> _addWork([int? index]) async {
     final old = index == null ? null : _work[index];
     final part =
-        old?.part ??
-        await pickPart(context, title: 'What did you work on?');
+        old?.part ?? await pickPart(context, title: 'What did you work on?');
     if (part == null || !mounted) return;
     final item = await showSheet<_Work>(
       context,
@@ -191,6 +190,7 @@ class _RepairReportEditorScreenState extends State<RepairReportEditorScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Txt.strong(item.part.name),
+                              gap(3),
                               Muted(
                                 [
                                   repairActions[item.action],

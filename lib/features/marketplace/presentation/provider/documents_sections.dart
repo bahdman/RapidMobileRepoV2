@@ -62,8 +62,7 @@ class _IdentitySectionState extends State<IdentitySection> {
     if (problem != null) return showGlobalSnackBar(problem, isError: true);
     final Json document = {
       'type': _type,
-      'countryCode':
-          _old?.countryCode ?? widget.profile.countryCode ?? 'NG',
+      'countryCode': _old?.countryCode ?? widget.profile.countryCode ?? 'NG',
       'frontFileId': _front,
       'backFileId': _back,
       'expiresOn': _expiresOn == null ? null : dayToJson(_expiresOn!),
@@ -83,10 +82,11 @@ class _IdentitySectionState extends State<IdentitySection> {
       padding: EdgeInsets.all(20.w),
       children: [
         EditNotice(widget.profile, isReviewed: true),
-        const Note(
+        const Muted(
           'Only RAPID sees your ID, to check who you are. Customers never do.',
-          icon: Icons.lock_outline_rounded,
+          size: 14,
         ),
+        gap(20),
         Field(
           label: 'Kind of ID',
           child: ChoiceChips.indexed(
@@ -320,21 +320,22 @@ class ServicesSection extends StatelessWidget {
                   Txt(service.reason!, size: 14, color: Tone.bad),
                 ],
                 if (profile.canEdit)
-                  Row(
-                    children: [
-                      TextButton(
-                        onPressed: () => _change(context, service),
-                        child: const Text('Change proof'),
-                      ),
-                      TextButton(
-                        onPressed: () => _remove(context, service),
-                        child: const Txt.strong(
-                          'Remove',
-                          size: 14,
-                          color: AppColors.tertiaryRed,
+                  Padding(
+                    padding: EdgeInsets.only(top: 6.h),
+                    child: Row(
+                      spacing: 24.w,
+                      children: [
+                        TextAction(
+                          'Change proof',
+                          onTap: () => _change(context, service),
                         ),
-                      ),
-                    ],
+                        TextAction(
+                          'Remove',
+                          color: AppColors.tertiaryRed,
+                          onTap: () => _remove(context, service),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -413,7 +414,10 @@ class _ProofScreenState extends State<_ProofScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Txt.strong(labelAt(proofTypes, proof.type) ?? 'Proof'),
-                      if (proof.issuedBy != null) Muted(proof.issuedBy!),
+                      if (proof.issuedBy != null) ...[
+                        gap(3),
+                        Muted(proof.issuedBy!),
+                      ],
                     ],
                   ),
                 ),

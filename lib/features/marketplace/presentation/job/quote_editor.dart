@@ -142,6 +142,7 @@ class _QuoteEditorScreenState extends State<QuoteEditorScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Txt.strong(line.description),
+                      gap(3),
                       Muted(
                         [
                           '${quantityText(line.quantity)} × '
@@ -156,9 +157,8 @@ class _QuoteEditorScreenState extends State<QuoteEditorScreen> {
                 Txt.strong(money(line.amount, _job.currency)),
                 IconButton(
                   tooltip: 'Remove',
-                  onPressed: () => setState(
-                    () => _lines = [..._lines]..removeAt(index),
-                  ),
+                  onPressed: () =>
+                      setState(() => _lines = [..._lines]..removeAt(index)),
                   icon: Icon(
                     Icons.close_rounded,
                     color: context.mutedColor,

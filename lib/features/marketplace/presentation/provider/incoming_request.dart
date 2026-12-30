@@ -180,7 +180,11 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
               Navigator.pop(context);
               openJob(context, job.id);
             },
-            child: const Text('Details'),
+            child: const Txt.strong(
+              'Details',
+              size: 14,
+              color: AppColors.primary,
+            ),
           ),
         ],
         bottom: Row(
@@ -223,6 +227,7 @@ class _IncomingRequestScreenState extends State<IncomingRequestScreen> {
                         weight: FontWeight.w700,
                         color: left.inSeconds < 60 ? Tone.bad : Tone.warn,
                       ),
+                      gap(3),
                       const Muted('left to answer'),
                     ],
                   ),

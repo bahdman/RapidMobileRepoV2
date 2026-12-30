@@ -32,7 +32,9 @@ class AboutSection extends StatefulWidget {
 }
 
 class _AboutSectionState extends State<AboutSection> {
-  late final _first = TextEditingController(text: widget.profile.legalFirstName);
+  late final _first = TextEditingController(
+    text: widget.profile.legalFirstName,
+  );
   late final _last = TextEditingController(text: widget.profile.legalLastName);
   late final _business = TextEditingController(
     text: widget.profile.businessName,
@@ -96,8 +98,7 @@ class _AboutSectionState extends State<AboutSection> {
           'phoneNumber': phone ?? p.phoneNumber,
           'facePhotoFileId': _face,
           'bio': _bio.text.trim(),
-          'yearsOfExperience':
-              int.tryParse(_years.text) ?? p.yearsOfExperience,
+          'yearsOfExperience': int.tryParse(_years.text) ?? p.yearsOfExperience,
         },
       ),
     );
@@ -141,7 +142,7 @@ class _AboutSectionState extends State<AboutSection> {
         ),
         gap(8),
         const Muted(
-          'A clear photo of your face. Customers use it to recognise you.',
+          'A clear photo of your face, so customers recognise you.',
           align: TextAlign.center,
         ),
         gap(24),
@@ -464,30 +465,32 @@ class _HoursSectionState extends State<HoursSection> {
       children: [
         EditNotice(widget.profile),
         const Muted('Customers see these once you accept their job.', size: 14),
-        gap(12),
-        for (final day in const [1, 2, 3, 4, 5, 6, 0])
-          MarketCard(
-            padding: EdgeInsets.fromLTRB(16.w, 6.h, 8.w, 6.h),
-            child: Row(
-              children: [
-                Expanded(child: Txt.strong(weekDays[day])),
-                if (_days[day] case final hours?) ...[
-                  _timeButton(clockText(hours.opensAt), () => _pick(day, true)),
-                  const Muted('–'),
-                  _timeButton(
-                    clockText(hours.closesAt),
-                    () => _pick(day, false),
-                  ),
-                ] else
-                  const Muted('Closed'),
-                SizedBox(width: 6.w),
-                Switch(
-                  value: _days.containsKey(day),
-                  onChanged: (isOpen) => _toggle(day, isOpen),
-                ),
-              ],
-            ),
-          ),
+        gap(16),
+        RowGroup(
+          children: [
+            for (final day in const [1, 2, 3, 4, 5, 6, 0]) _dayRow(day),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _dayRow(int day) => Padding(
+    padding: EdgeInsets.fromLTRB(16.w, 8.h, 10.w, 8.h),
+    child: Row(
+      children: [
+        Expanded(child: Txt.strong(weekDays[day])),
+        if (_days[day] case final hours?) ...[
+          _timeButton(clockText(hours.opensAt), () => _pick(day, true)),
+          const Muted('–'),
+          _timeButton(clockText(hours.closesAt), () => _pick(day, false)),
+        ] else
+          const Muted('Closed'),
+        SizedBox(width: 6.w),
+        Switch(
+          value: _days.containsKey(day),
+          onChanged: (isOpen) => _toggle(day, isOpen),
+        ),
       ],
     ),
   );

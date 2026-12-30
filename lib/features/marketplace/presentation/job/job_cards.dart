@@ -68,8 +68,8 @@ class StatusHero extends StatelessWidget {
                   children: [
                     Txt.title(view.title),
                     if (view.text.isNotEmpty) ...[
-                      gap(2),
-                      Txt(view.text, size: 14, height: 1.4),
+                      gap(4),
+                      Txt(view.text, size: 14, height: 1.45),
                     ],
                   ],
                 ),
@@ -388,6 +388,7 @@ class QuoteCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Txt(item.description, size: 14.5),
+                        gap(3),
                         Muted(
                           [
                             '${quantityText(item.quantity)} × '
@@ -435,10 +436,7 @@ class QuoteCard extends StatelessWidget {
               ),
             },
           ],
-          if (quote.note != null) ...[
-            gap(8),
-            Txt(quote.note!, height: 1.4),
-          ],
+          if (quote.note != null) ...[gap(8), Txt(quote.note!, height: 1.4)],
           if (quote.rejectReason != null) ...[
             gap(8),
             Muted('Refused: ${quote.rejectReason}'),
@@ -477,11 +475,7 @@ class ReportCard extends StatelessWidget {
           Row(
             children: [
               const Expanded(
-                child: Txt(
-                  'Repair report',
-                  size: 16,
-                  weight: FontWeight.w700,
-                ),
+                child: Txt('Repair report', size: 16, weight: FontWeight.w700),
               ),
               Pill(
                 labelAt(repairResults, report.result) ?? '',
@@ -514,7 +508,7 @@ class ReportCard extends StatelessWidget {
           if (report.partDetails != null)
             ValueRow('Part details', report.partDetails!),
           if (report.mileageKm != null)
-            ValueRow('Mileage', '${report.mileageKm} km'),
+            ValueRow('Mileage', kmText(report.mileageKm!)),
           if ((report.warrantyDays ?? 0) > 0)
             ValueRow('Warranty', plural(report.warrantyDays!, 'day')),
           if (report.notes != null) ...[
@@ -543,11 +537,7 @@ class DisputeCard extends StatelessWidget {
         Row(
           children: [
             const Expanded(
-              child: Txt(
-                'Reported problem',
-                size: 16,
-                weight: FontWeight.w700,
-              ),
+              child: Txt('Reported problem', size: 16, weight: FontWeight.w700),
             ),
             Pill(
               dispute.isResolved ? 'Settled' : 'Being looked at',
@@ -694,8 +684,10 @@ class PersonCard extends StatelessWidget {
                       weight: FontWeight.w700,
                       maxLines: 1,
                     ),
-                    if (provider?.businessName != null)
+                    if (provider?.businessName != null) ...[
+                      gap(3),
                       Muted(provider!.businessName!, maxLines: 1),
+                    ],
                     if (provider != null) ...[
                       gap(4),
                       Wrap(
@@ -723,11 +715,11 @@ class PersonCard extends StatelessWidget {
             ],
           ),
           if (details?.bio != null) ...[
-            gap(12),
-            Txt(details!.bio!, size: 14.5, height: 1.4),
+            gap(14),
+            Txt(details!.bio!, size: 14.5, height: 1.45),
           ],
           if (details != null) ...[
-            gap(8),
+            gap(6),
             Muted(
               [
                 if (details.yearsOfExperience != null)
@@ -757,8 +749,9 @@ class PersonCard extends StatelessWidget {
             PhotoRow([for (final photo in details.photos) photo.fileId]),
           ],
           if (hasChat || phone != null || place != null) ...[
-            gap(14),
+            gap(16),
             Row(
+              spacing: 8.w,
               children: [
                 if (hasChat)
                   _contact(
@@ -790,28 +783,29 @@ class PersonCard extends StatelessWidget {
           ],
           if (details != null)
             Padding(
-              padding: EdgeInsets.only(top: 8.h),
+              padding: EdgeInsets.only(top: 6.h),
               child: Wrap(
+                spacing: 24.w,
                 children: [
                   if (provider!.ratingCount > 0)
-                    TextButton(
-                      onPressed: () => openPage<void>(
+                    TextAction(
+                      'Read reviews',
+                      onTap: () => openPage<void>(
                         context,
                         ReviewsScreen(
                           providerId: provider.id,
                           providerName: provider.firstName,
                         ),
                       ),
-                      child: const Text('Read reviews'),
                     ),
                   if (details.workingHours.isNotEmpty)
-                    TextButton(
-                      onPressed: () => showSheet<void>(
+                    TextAction(
+                      'Working hours',
+                      onTap: () => showSheet<void>(
                         context,
                         title: 'Working hours',
                         builder: (_) => WorkingHoursList(details.workingHours),
                       ),
-                      child: const Text('Working hours'),
                     ),
                 ],
               ),
@@ -830,24 +824,29 @@ class PersonCard extends StatelessWidget {
   }) => Expanded(
     child: Semantics(
       button: true,
-      child: InkWell(
+      child: Material(
+        color: context.tint(AppColors.primary),
         borderRadius: BorderRadius.circular(14.r),
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 6.h),
-          child: Column(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14.r),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 12.h),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
                 children: [
-                  IconBadge(icon),
+                  Icon(icon, size: 19.w, color: AppColors.primary),
+                  SizedBox(width: 7.w),
+                  Txt.strong(label, size: 14, color: AppColors.primary),
                   if (badge != null)
-                    Positioned(top: -4.w, right: -6.w, child: badge),
+                    Padding(
+                      padding: EdgeInsets.only(left: 6.w),
+                      child: badge,
+                    ),
                 ],
               ),
-              gap(4),
-              Txt.strong(label, size: 13),
-            ],
+            ),
           ),
         ),
       ),
@@ -890,6 +889,14 @@ class ProblemCard extends StatelessWidget {
     final problem = job.problem;
     final vehicle = job.vehicle;
     final decode = problem?.decode;
+    final specs = [
+      problem?.plateNumber,
+      vehicle?.colour,
+      labelAt(fuelTypes, vehicle?.fuelType),
+      labelAt(transmissions, vehicle?.transmission),
+      if (vehicle?.engineSizeLitres != null) '${vehicle!.engineSizeLitres} L',
+      if (vehicle?.mileageKm != null) kmText(vehicle!.mileageKm!),
+    ].nonNulls.join(' · ');
     return MarketCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -899,16 +906,25 @@ class ProblemCard extends StatelessWidget {
             size: 16,
             weight: FontWeight.w700,
           ),
-          if (problem?.description != null) ...[
-            gap(6),
-            Txt(problem!.description!, height: 1.4),
+          if (problem?.commonProblemName != null) ...[
+            gap(3),
+            Muted(job.categoryName),
           ],
-          gap(10),
+          if (problem?.description != null) ...[
+            gap(10),
+            Txt(problem!.description!, height: 1.45),
+          ],
+          gap(12),
           Wrap(
             spacing: 6.w,
             runSpacing: 6.h,
             children: [
-              Pill(job.isVisit ? 'At the customer' : 'At the workshop'),
+              Pill(switch ((job.isVisit, job.isProviderView)) {
+                (true, true) => 'You go to them',
+                (true, false) => 'At your place',
+                (false, true) => 'At your workshop',
+                (false, false) => 'At the workshop',
+              }),
               if (problem != null)
                 Pill(
                   labelAt(canDriveLabels, problem.canDrive) ?? '',
@@ -924,32 +940,48 @@ class ProblemCard extends StatelessWidget {
           ],
           if (vehicle != null) ...[
             Divider(height: 24.h, color: context.lineColor),
-            ValueRow('Vehicle', vehicle.name),
-            if (problem?.plateNumber != null)
-              ValueRow('Plate', problem!.plateNumber!),
-            if (vehicle.colour != null) ValueRow('Colour', vehicle.colour!),
-            if (labelAt(fuelTypes, vehicle.fuelType) != null)
-              ValueRow('Fuel', labelAt(fuelTypes, vehicle.fuelType)!),
-            if (labelAt(transmissions, vehicle.transmission) != null)
-              ValueRow(
-                'Transmission',
-                labelAt(transmissions, vehicle.transmission)!,
-              ),
-            if (vehicle.engineSizeLitres != null)
-              ValueRow('Engine', '${vehicle.engineSizeLitres} L'),
-            if (vehicle.mileageKm != null)
-              ValueRow('Mileage', '${vehicle.mileageKm} km'),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.directions_car_outlined,
+                  size: 22.w,
+                  color: context.mutedColor,
+                ),
+                SizedBox(width: 12.w),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Txt.strong(vehicle.name),
+                      if (specs.isNotEmpty) ...[gap(3), Muted(specs)],
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ],
           if (decode != null) ...[
             Divider(height: 24.h, color: context.lineColor),
             Txt.strong('RAPID result for ${decode.code}'),
-            if (decode.faultDescription != null)
+            if (decode.faultDescription != null) ...[
+              gap(3),
               Muted(decode.faultDescription!),
+            ],
             if (decode.possibleCauses.isNotEmpty) ...[
-              gap(6),
+              gap(12),
               const Muted('Possible causes, not confirmed'),
-              for (final cause in decode.possibleCauses)
-                Txt('•  $cause', size: 14.5, height: 1.5),
+              for (final cause in decode.possibleCauses) ...[
+                gap(6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Txt('•', size: 14.5),
+                    SizedBox(width: 8.w),
+                    Expanded(child: Txt(cause, size: 14.5)),
+                  ],
+                ),
+              ],
             ],
           ],
           if (job.preferredAt != null) ...[
@@ -1009,10 +1041,12 @@ class CallOutCard extends StatelessWidget {
                       ? 'The customer pays'
                       : 'You pay'
                 : 'Call-out fee',
-            callOut.isWaived ? 'Waived' : money(callOut.customerAmount, currency),
+            callOut.isWaived
+                ? 'Waived'
+                : money(callOut.customerAmount, currency),
             strong: true,
           ),
-          gap(4),
+          gap(6),
           Muted(text),
         ],
       ),

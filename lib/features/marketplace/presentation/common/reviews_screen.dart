@@ -44,9 +44,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
           if (skip == 0 && mounted) setState(() => _summary = page);
           return page.reviews;
         },
-        header: [
-          if (summary != null && summary.count > 0) _Summary(summary),
-        ],
+        header: [if (summary != null && summary.count > 0) _Summary(summary)],
         empty: EmptyView(
           icon: Icons.star_outline_rounded,
           title: 'No reviews yet',
@@ -67,6 +65,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
                       height: 28.w,
                       child: IconButton(
                         padding: EdgeInsets.zero,
+                        alignment: Alignment.centerRight,
                         tooltip: 'Report this review',
                         icon: Icon(
                           Icons.flag_outlined,
@@ -152,6 +151,7 @@ class _Summary extends StatelessWidget {
                 size: 32,
                 weight: FontWeight.w700,
               ),
+              gap(3),
               Muted(plural(reviews.count, 'review'), size: 13),
             ],
           ),

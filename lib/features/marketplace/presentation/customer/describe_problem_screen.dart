@@ -179,7 +179,8 @@ class _DescribeProblemScreenState extends State<DescribeProblemScreen> {
 
   // ── Step 1 ────────────────────────────────────────────────────────────────
 
-  String get _suggestionKey => '${_codes.join(',')}|${_description.text.trim()}';
+  String get _suggestionKey =>
+      '${_codes.join(',')}|${_description.text.trim()}';
 
   void _chooseProblem(CommonProblem problem) {
     setState(() {
@@ -597,10 +598,7 @@ class _DescribeProblemScreenState extends State<DescribeProblemScreen> {
     ),
     Txt.strong(_serviceMode == 0 ? 'Where is the car?' : 'Where are you?'),
     gap(2),
-    const Muted(
-      'Providers only see the area until one accepts.',
-      size: 13,
-    ),
+    const Muted('Providers only see the area until one accepts.', size: 13),
     gap(8),
     PlacePicker(
       value: _place,
@@ -694,10 +692,7 @@ class _DescribeProblemScreenState extends State<DescribeProblemScreen> {
           ),
           ValueRow(
             'Help from',
-            _categories
-                    .where((c) => c.id == _categoryId)
-                    .firstOrNull
-                    ?.name ??
+            _categories.where((c) => c.id == _categoryId).firstOrNull?.name ??
                 '',
           ),
           ValueRow(

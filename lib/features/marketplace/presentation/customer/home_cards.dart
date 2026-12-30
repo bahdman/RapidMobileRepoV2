@@ -70,8 +70,16 @@ class MarketplaceHomeCardsState extends State<MarketplaceHomeCards> {
     final followUp = _followUps.firstOrNull;
     return Column(
       children: [
-        for (final job in _jobs)
+        for (final job in _jobs.take(2))
           JobTile(job, as: Actor.customer, onReturn: reload),
+        if (_jobs.length > 2)
+          Padding(
+            padding: EdgeInsets.only(bottom: 8.h),
+            child: TextAction(
+              'See all repairs',
+              onTap: () => context.goNamed(AppRoutes.repairs),
+            ),
+          ),
         if (followUp != null)
           _card(
             icon: Icons.rate_review_outlined,
@@ -79,7 +87,8 @@ class MarketplaceHomeCardsState extends State<MarketplaceHomeCards> {
             title: followUp.isAfterJob
                 ? 'Is your car still fixed?'
                 : 'How did ${followUp.code ?? 'your code'} turn out?',
-            text: 'One short question about '
+            text:
+                'One short question about '
                 '${dateText(followUp.happenedAt)}',
             onTap: () => context.pushNamed(
               AppRoutes.followUp,
@@ -118,7 +127,7 @@ class MarketplaceHomeCardsState extends State<MarketplaceHomeCards> {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [Txt.strong(title, size: 16), Muted(text)],
+            children: [Txt.strong(title, size: 16), gap(3), Muted(text)],
           ),
         ),
         Icon(Icons.chevron_right_rounded, color: context.mutedColor),

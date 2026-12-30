@@ -59,37 +59,42 @@ class BecomeProviderScreen extends StatelessWidget {
           align: TextAlign.center,
         ),
         gap(24),
-        for (final (icon, title, text) in const [
-          (
-            Icons.location_on_outlined,
-            'Jobs in your area',
-            'At your workshop, at the customer, or both.',
-          ),
-          (
-            Icons.request_quote_outlined,
-            'You set the price',
-            'Send a quote before you start. You also choose your call-out fee.',
-          ),
-          (
-            Icons.toggle_on_outlined,
-            'Work when you want',
-            'Switch yourself on when you are free.',
-          ),
-        ])
-          MarketCard(
-            child: Row(
-              children: [
-                IconBadge(icon),
-                SizedBox(width: 14.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [Txt.strong(title), Muted(text)],
-                  ),
+        RowGroup(
+          children: [
+            for (final (icon, title, text) in const [
+              (
+                Icons.location_on_outlined,
+                'Jobs in your area',
+                'At your workshop, at the customer, or both.',
+              ),
+              (
+                Icons.request_quote_outlined,
+                'You set the price',
+                'Send a quote before you start. You also choose your call-out fee.',
+              ),
+              (
+                Icons.toggle_on_outlined,
+                'Work when you want',
+                'Switch yourself on when you are free.',
+              ),
+            ])
+              Padding(
+                padding: EdgeInsets.all(16.w),
+                child: Row(
+                  children: [
+                    IconBadge(icon),
+                    SizedBox(width: 14.w),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [Txt.strong(title), gap(3), Muted(text)],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+          ],
+        ),
         const SectionTitle('What you need'),
         for (final item in const [
           'A government ID',

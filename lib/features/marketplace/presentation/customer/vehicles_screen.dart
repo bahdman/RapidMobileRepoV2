@@ -144,8 +144,14 @@ class _VehicleCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Txt.strong(vehicle.displayName, size: 16, maxLines: 1),
-                    if (vehicle.nickname != null) Muted(vehicle.fullName),
-                    if (details.isNotEmpty) Muted(details, maxLines: 2),
+                    if (vehicle.nickname != null) ...[
+                      gap(3),
+                      Muted(vehicle.fullName),
+                    ],
+                    if (details.isNotEmpty) ...[
+                      gap(3),
+                      Muted(details, maxLines: 2),
+                    ],
                   ],
                 ),
               ),
@@ -458,9 +464,8 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
           child: ChoiceChips.indexed(
             labels: transmissions,
             value: _transmission,
-            onChanged: (v) => setState(
-              () => _transmission = v == _transmission ? null : v,
-            ),
+            onChanged: (v) =>
+                setState(() => _transmission = v == _transmission ? null : v),
           ),
         ),
         Field(

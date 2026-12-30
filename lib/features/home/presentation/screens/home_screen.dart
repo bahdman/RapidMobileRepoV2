@@ -11,6 +11,8 @@ import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/features/bluetooth/presentation/screens/bloc/bluetooth_bloc.dart';
 import 'package:rapid_app/features/home/presentation/screens/code_search_screen.dart';
+import 'package:rapid_app/features/marketplace/data/models/service_request.dart';
+import 'package:rapid_app/features/marketplace/presentation/common/mode_switch.dart';
 import 'package:rapid_app/features/marketplace/presentation/customer/home_cards.dart';
 import 'package:rapid_app/features/marketplace/presentation/customer/vehicles_screen.dart';
 import 'package:rapid_app/features/notifications/presentation/screens/bloc/notification_bloc.dart';
@@ -280,13 +282,19 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
                     children: [
                       Image.asset(Assets.logoWhite, height: 32.h),
                       Expanded(
-                        child: Text(
-                          'Search for a code or scan fast',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 15.sp,
-                            fontWeight: FontWeight.w600,
+                        child: Align(
+                          child: ModeSwitch(
+                            to: Actor.provider,
+                            onBlue: true,
+                            otherwise: Text(
+                              'Search for a code or scan fast',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 15.sp,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ),

@@ -169,12 +169,8 @@ class PhotoRow extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       itemCount: fileIds.length,
       separatorBuilder: (_, _) => SizedBox(width: 8.w),
-      itemBuilder: (_, index) => RemotePhoto(
-        fileIds[index],
-        width: 84.w,
-        height: 84.w,
-        canOpen: true,
-      ),
+      itemBuilder: (_, index) =>
+          RemotePhoto(fileIds[index], width: 84.w, height: 84.w, canOpen: true),
     ),
   );
 }

@@ -44,7 +44,7 @@ class Field extends StatelessWidget {
             ],
           ),
         ),
-        if (hint != null) ...[gap(2), Muted(hint!, size: 13)],
+        if (hint != null) ...[gap(4), Muted(hint!, size: 13)],
         gap(8),
         child,
       ],
@@ -123,11 +123,20 @@ class Input extends StatelessWidget {
         );
     return TextField(
       controller: controller,
-      keyboardType:
-          keyboard ?? (maxLines > 1 ? TextInputType.multiline : null),
+      keyboardType: keyboard ?? (maxLines > 1 ? TextInputType.multiline : null),
       minLines: maxLines > 1 ? 3 : 1,
       maxLines: maxLines,
       maxLength: maxLength,
+      // Only when it matters: near the end
+      buildCounter:
+          (
+            context, {
+            required currentLength,
+            required isFocused,
+            required maxLength,
+          }) => maxLength == null || currentLength < maxLength * 0.8
+          ? null
+          : Muted('$currentLength/$maxLength', size: 12),
       inputFormatters: formatters,
       onChanged: onChanged,
       textCapitalization: capitalization,
@@ -143,7 +152,7 @@ class Input extends StatelessWidget {
         suffixText: suffix,
         filled: true,
         fillColor: context.cardColor,
-        counterStyle: textStyle(context, size: 12, color: context.mutedColor),
+
         contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 15.h),
         border: border(context.lineColor),
         enabledBorder: border(context.lineColor),
@@ -489,7 +498,9 @@ class _NamedItemListState extends State<_NamedItemList> {
           padding: EdgeInsets.fromLTRB(20.w, 18.h, 8.w, 10.h),
           child: Row(
             children: [
-              Expanded(child: Txt(widget.title, size: 20, weight: FontWeight.w700)),
+              Expanded(
+                child: Txt(widget.title, size: 20, weight: FontWeight.w700),
+              ),
               IconButton(
                 onPressed: () => Navigator.pop(context),
                 icon: Icon(Icons.close_rounded, color: context.mutedColor),

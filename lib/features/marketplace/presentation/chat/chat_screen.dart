@@ -83,38 +83,39 @@ class _ChatScreenState extends State<ChatScreen> {
     if (id != null) await _chat.sendPhoto(id);
   }
 
-  Future<void> _messageMenu(ChatMessage message, bool isMine) => showSheet<void>(
-    context,
-    title: 'Message',
-    builder: (sheet) => RowGroup(
-      children: [
-        if (message.text != null)
-          LinkRow(
-            icon: Icons.copy_rounded,
-            title: 'Copy',
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: message.text!));
-              Navigator.pop(sheet);
-            },
-          ),
-        if (!isMine)
-          LinkRow(
-            icon: Icons.flag_outlined,
-            title: 'Report this message',
-            color: AppColors.tertiaryRed,
-            onTap: () {
-              Navigator.pop(sheet);
-              showReportSheet(
-                context,
-                target: ReportTarget.message,
-                targetId: widget.requestId,
-                messageNumber: message.number,
-              );
-            },
-          ),
-      ],
-    ),
-  );
+  Future<void> _messageMenu(ChatMessage message, bool isMine) =>
+      showSheet<void>(
+        context,
+        title: 'Message',
+        builder: (sheet) => RowGroup(
+          children: [
+            if (message.text != null)
+              LinkRow(
+                icon: Icons.copy_rounded,
+                title: 'Copy',
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: message.text!));
+                  Navigator.pop(sheet);
+                },
+              ),
+            if (!isMine)
+              LinkRow(
+                icon: Icons.flag_outlined,
+                title: 'Report this message',
+                color: AppColors.tertiaryRed,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  showReportSheet(
+                    context,
+                    target: ReportTarget.message,
+                    targetId: widget.requestId,
+                    messageNumber: message.number,
+                  );
+                },
+              ),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {

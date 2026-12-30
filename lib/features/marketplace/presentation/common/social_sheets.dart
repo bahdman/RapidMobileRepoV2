@@ -79,10 +79,7 @@ class _ReviewFormState extends State<_ReviewForm> {
         'bad review is fine.',
       ),
       gap(16),
-      AsyncButton(
-        text: 'Send review',
-        onPressed: _rating == 0 ? null : _save,
-      ),
+      AsyncButton(text: 'Send review', onPressed: _rating == 0 ? null : _save),
     ],
   );
 }

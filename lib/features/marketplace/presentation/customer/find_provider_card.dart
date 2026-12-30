@@ -39,7 +39,8 @@ class _FindProviderCardState extends State<FindProviderCard> {
       if (!mounted) return;
       setState(() => _vehicles = vehicles);
       // Others were asked when they added their first vehicle
-      if (vehicles.isEmpty) await askForTrainingConsent(context, Actor.customer);
+      if (vehicles.isEmpty)
+        await askForTrainingConsent(context, Actor.customer);
     } catch (_) {
       // The next screen asks for the vehicle as well
     }
@@ -94,6 +95,7 @@ class _FindProviderCardState extends State<FindProviderCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Txt.title('Get it fixed'),
+                  SizedBox(height: 4),
                   Muted('Compare providers near you and agree the price first'),
                 ],
               ),

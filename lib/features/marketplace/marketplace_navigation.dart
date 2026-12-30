@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rapid_app/core/utils/shared_prefs_helper.dart';
+import 'package:rapid_app/core/utils/snackbar_utils.dart';
 import 'package:rapid_app/route_names.dart';
 
 import 'data/models/service_request.dart';
@@ -152,7 +153,13 @@ Future<void> switchMode(
   Actor mode,
 ) async {
   await prefs.setProviderMode(mode == Actor.provider);
-  if (context.mounted) context.goNamed(homeRouteFor(prefs));
+  if (!context.mounted) return;
+  context.goNamed(homeRouteFor(prefs));
+  showGlobalSnackBar(
+    mode == Actor.provider
+        ? 'You are on the provider side'
+        : 'You are on the customer side',
+  );
 }
 
 /// Opens a screen that only makes sense from the one before it, so it has no

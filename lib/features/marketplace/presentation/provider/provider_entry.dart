@@ -38,6 +38,7 @@ class ProviderEntry extends StatelessWidget {
                       isProvider ? 'Switch to provider' : 'Become a provider',
                       size: 16,
                     ),
+                    gap(3),
                     Muted(
                       isProvider
                           ? 'Your jobs, earnings and profile'

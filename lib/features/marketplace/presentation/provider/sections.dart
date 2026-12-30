@@ -234,7 +234,10 @@ Future<void> finishSaving(
 class SectionRow extends StatelessWidget {
   final ProviderSection section;
   final ProviderProfile profile;
-  const SectionRow(this.section, this.profile, {super.key});
+
+  /// Only the name, for a profile that is complete.
+  final bool brief;
+  const SectionRow(this.section, this.profile, {super.key, this.brief = false});
 
   @override
   Widget build(BuildContext context) {
@@ -246,6 +249,8 @@ class SectionRow extends StatelessWidget {
       title: section.title,
       subtitle: showsProgress && open.isNotEmpty
           ? 'Needed: ${open.map((m) => missingLabels[m] ?? m).join(', ')}'
+          : brief || (showsProgress && isDone)
+          ? null
           : section.text,
       onTap: () => openSection(context, section),
       trailing: showsProgress && isDone

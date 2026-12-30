@@ -47,7 +47,9 @@ TextStyle textStyle(
   fontSize: size.sp,
   fontWeight: weight,
   color: color ?? context.textColor,
-  height: height,
+  // Set here, or each place inherits another spacing from the theme
+  letterSpacing: 0,
+  height: height ?? 1.3,
 );
 
 class Txt extends StatelessWidget {
@@ -129,6 +131,44 @@ class Muted extends StatelessWidget {
 
 Widget gap(double size) => SizedBox(height: size.h, width: size.w);
 
+/// Text that is tapped. Without padding at the sides, so it lines up with what
+/// is above it.
+class TextAction extends StatelessWidget {
+  final String text;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final Color color;
+  const TextAction(
+    this.text, {
+    super.key,
+    required this.onTap,
+    this.icon,
+    this.color = AppColors.primary,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8.r),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: 10.h),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 18.w, color: color),
+              SizedBox(width: 6.w),
+            ],
+            Flexible(child: Txt.strong(text, size: 14, color: color)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class MarketScaffold extends StatelessWidget {
   final String title;
   final Widget body;
@@ -205,18 +245,36 @@ class MarketCard extends StatelessWidget {
     final radius = BorderRadius.circular(18.r);
     return Padding(
       padding: EdgeInsets.only(bottom: 12.h),
-      child: Material(
-        color: color ?? context.cardColor,
-        shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: radius,
-          side: BorderSide(color: borderColor ?? context.lineColor),
+          boxShadow: [
+            // Only under plain cards. It would show through a tint.
+            if (color == null && !context.isDark)
+              const BoxShadow(
+                color: Color(0x0A101828),
+                blurRadius: 14,
+                offset: Offset(0, 4),
+              ),
+          ],
         ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: Padding(
-            padding: padding ?? EdgeInsets.all(16.w),
-            child: SizedBox(width: double.infinity, child: child),
+        child: Material(
+          color: color ?? context.cardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(
+              color:
+                  borderColor ??
+                  context.lineColor.withValues(alpha: context.isDark ? 1 : 0.7),
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: padding ?? EdgeInsets.all(16.w),
+              child: SizedBox(width: double.infinity, child: child),
+            ),
           ),
         ),
       ),
@@ -233,16 +291,16 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(top: 12.h, bottom: 10.h),
+    padding: EdgeInsets.only(top: 14.h, bottom: 10.h),
     child: Row(
       children: [
-        Expanded(child: Txt(text, size: 16, weight: FontWeight.w700)),
+        Expanded(child: Txt(text, size: 17, weight: FontWeight.w700)),
         if (action != null)
           GestureDetector(
             onTap: onAction,
             behavior: HitTestBehavior.opaque,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 4.h),
+              padding: EdgeInsets.fromLTRB(12.w, 4.h, 0, 4.h),
               child: Txt.strong(action!, size: 14, color: AppColors.primary),
             ),
           ),
@@ -331,7 +389,10 @@ class Note extends StatelessWidget {
     margin: EdgeInsets.only(bottom: 12.h),
     padding: EdgeInsets.all(14.w),
     decoration: BoxDecoration(
-      color: context.tint(color),
+      // Plain information stays quiet, so a warning stands out
+      color: color.withValues(
+        alpha: (context.isDark ? 0.2 : 0.1) * (color == Tone.info ? 0.6 : 1),
+      ),
       borderRadius: BorderRadius.circular(14.r),
     ),
     child: Row(
@@ -343,8 +404,8 @@ class Note extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (title != null) ...[Txt.strong(title!), gap(2)],
-              Txt(text, size: 13.5, height: 1.4),
+              if (title != null) ...[Txt.strong(title!), gap(4)],
+              Txt(text, size: 13.5, height: 1.45),
               if (action != null) ...[gap(8), action!],
             ],
           ),
@@ -389,7 +450,7 @@ class LinkRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Txt.strong(title, color: color),
-                if (subtitle != null) Muted(subtitle!, size: 13),
+                if (subtitle != null) ...[gap(3), Muted(subtitle!, size: 13)],
               ],
             ),
           ),
@@ -417,7 +478,13 @@ class RowGroup extends StatelessWidget {
     child: Column(
       children: [
         for (final (index, child) in children.indexed) ...[
-          if (index > 0) Divider(height: 1, color: context.lineColor),
+          if (index > 0)
+            Divider(
+              height: 1,
+              indent: 16.w,
+              endIndent: 16.w,
+              color: context.lineColor.withValues(alpha: 0.7),
+            ),
           child,
         ],
       ],
@@ -434,18 +501,21 @@ class ValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(vertical: 4.h),
+    padding: EdgeInsets.symmetric(vertical: 6.h),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
-        Expanded(
+        // The value takes what is left and ends at the edge, so values line up
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 160.w),
           child: strong ? Txt.strong(label) : Muted(label, size: 14),
         ),
         SizedBox(width: 16.w),
-        Flexible(
+        Expanded(
           child: Txt(
             value,
-            size: strong ? 16 : 14,
+            size: strong ? 16 : 14.5,
             weight: strong ? FontWeight.w700 : FontWeight.w500,
             align: TextAlign.end,
           ),
@@ -520,7 +590,9 @@ class Loading extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     physics: const NeverScrollableScrollPhysics(),
     padding: EdgeInsets.all(20.w),
-    children: [for (final height in const <double>[130, 96, 96, 160]) Skeleton(height)],
+    children: [
+      for (final height in const <double>[130, 96, 96, 160]) Skeleton(height),
+    ],
   );
 }
 
@@ -657,7 +729,7 @@ class ChoiceTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Txt.strong(title),
-                if (subtitle != null) Muted(subtitle!, size: 13),
+                if (subtitle != null) ...[gap(3), Muted(subtitle!, size: 13)],
               ],
             ),
           ),
@@ -682,11 +754,15 @@ class ChoiceChips<T> extends StatelessWidget {
   final T? value;
   final ValueChanged<T> onChanged;
 
+  /// On one line that scrolls, up to the edges of the screen.
+  final bool oneLine;
+
   const ChoiceChips({
     super.key,
     required this.options,
     required this.value,
     required this.onChanged,
+    this.oneLine = false,
   });
 
   /// Options whose value is their position in [labels].
@@ -701,41 +777,43 @@ class ChoiceChips<T> extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8.w,
-    runSpacing: 8.h,
-    children: [
-      for (final entry in options.entries)
-        Semantics(
-          selected: entry.key == value,
-          button: true,
-          child: GestureDetector(
-            onTap: () => onChanged(entry.key),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
-              decoration: BoxDecoration(
+  Widget build(BuildContext context) => oneLine
+      ? SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: Row(spacing: 8.w, children: _chips(context)),
+        )
+      : Wrap(spacing: 8.w, runSpacing: 8.h, children: _chips(context));
+
+  List<Widget> _chips(BuildContext context) => [
+    for (final entry in options.entries)
+      Semantics(
+        selected: entry.key == value,
+        button: true,
+        child: GestureDetector(
+          onTap: () => onChanged(entry.key),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+            decoration: BoxDecoration(
+              color: entry.key == value ? AppColors.primary : context.cardColor,
+              borderRadius: BorderRadius.circular(100.r),
+              border: Border.all(
                 color: entry.key == value
                     ? AppColors.primary
-                    : context.cardColor,
-                borderRadius: BorderRadius.circular(100.r),
-                border: Border.all(
-                  color: entry.key == value
-                      ? AppColors.primary
-                      : context.lineColor,
-                ),
+                    : context.lineColor,
               ),
-              child: Txt(
-                entry.value,
-                size: 14,
-                weight: FontWeight.w500,
-                color: entry.key == value ? Colors.white : null,
-              ),
+            ),
+            child: Txt(
+              entry.value,
+              size: 14,
+              weight: FontWeight.w500,
+              color: entry.key == value ? Colors.white : null,
             ),
           ),
         ),
-    ],
-  );
+      ),
+  ];
 }
 
 /// Two or three views of the same list.
@@ -769,9 +847,7 @@ class SegmentBar extends StatelessWidget {
                 padding: EdgeInsets.symmetric(vertical: 10.h),
                 decoration: BoxDecoration(
                   color: index == value
-                      ? (context.isDark
-                            ? AppColors.darkSurface2
-                            : Colors.white)
+                      ? (context.isDark ? AppColors.darkSurface2 : Colors.white)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(100.r),
                 ),

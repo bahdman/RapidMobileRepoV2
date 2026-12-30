@@ -28,27 +28,28 @@ const inlineActions = {
 };
 
 /// The one action that moves the job on, or null.
-RequestAction? primaryAction(ServiceRequest job) => const [
-  RequestAction.accept,
-  RequestAction.confirmCompletion,
-  RequestAction.startTrip,
-  RequestAction.confirmArrival,
-  RequestAction.startWork,
-  RequestAction.submitRepairReport,
-  RequestAction.sendQuote,
-]
-    .where(job.can)
-    // Correcting a report is possible then, but not the next step
-    .where(
-      (a) => a != RequestAction.submitRepairReport || job.report == null,
-    )
-    // Waiting for an answer to the quote that is there
-    .where(
-      (a) =>
-          a != RequestAction.sendQuote ||
-          job.latestQuote?.status != OfferStatus.waiting,
-    )
-    .firstOrNull;
+RequestAction? primaryAction(ServiceRequest job) =>
+    const [
+          RequestAction.accept,
+          RequestAction.confirmCompletion,
+          RequestAction.startTrip,
+          RequestAction.confirmArrival,
+          RequestAction.startWork,
+          RequestAction.submitRepairReport,
+          RequestAction.sendQuote,
+        ]
+        .where(job.can)
+        // Correcting a report is possible then, but not the next step
+        .where(
+          (a) => a != RequestAction.submitRepairReport || job.report == null,
+        )
+        // Waiting for an answer to the quote that is there
+        .where(
+          (a) =>
+              a != RequestAction.sendQuote ||
+              job.latestQuote?.status != OfferStatus.waiting,
+        )
+        .firstOrNull;
 
 /// Shown next to the main one, because both answer the same question.
 RequestAction? secondaryAction(ServiceRequest job) =>
@@ -124,10 +125,8 @@ Future<void> performAction(
           text:
               'If that car stays at your workshop, open that job and ask the '
               'customer to agree. Then you can take this one.',
-          builder: (context) => RapidButton(
-            text: 'OK',
-            onPressed: () => Navigator.pop(context),
-          ),
+          builder: (context) =>
+              RapidButton(text: 'OK', onPressed: () => Navigator.pop(context)),
         );
       }
 

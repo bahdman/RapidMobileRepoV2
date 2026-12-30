@@ -21,6 +21,9 @@ String money(double amount, String currency) {
   return format.format(amount);
 }
 
+/// "84,000 km"
+String kmText(int km) => '${NumberFormat.decimalPattern().format(km)} km';
+
 /// "Tue 5 Jan, 09:00"
 String dateTimeText(DateTime? date) =>
     date == null ? '' : DateFormat('EEE d MMM, HH:mm').format(date);
@@ -74,6 +77,7 @@ String errorText(Object error) {
       if (message.isNotEmpty) return message;
     }
   }
-  if (error is FormatException) return 'Something went wrong. Please try again.';
+  if (error is FormatException)
+    return 'Something went wrong. Please try again.';
   return ApiError.from(error).message;
 }

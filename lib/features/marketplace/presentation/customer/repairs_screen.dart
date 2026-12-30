@@ -7,6 +7,7 @@ import 'package:rapid_app/route_names.dart';
 import '../../data/models/issue.dart';
 import '../../data/models/service_request.dart';
 import '../../state/marketplace.dart';
+import '../common/mode_switch.dart';
 import '../job/job_tile.dart';
 import '../widgets/ui.dart';
 
@@ -66,7 +67,14 @@ class _RepairsScreenState extends State<RepairsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Txt('Repairs', size: 26, weight: FontWeight.w700),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Txt('Repairs', size: 26, weight: FontWeight.w700),
+                    ),
+                    const ModeSwitch(to: Actor.provider),
+                  ],
+                ),
                 gap(14),
                 SegmentBar(
                   labels: const ['Active', 'Past'],
@@ -138,11 +146,9 @@ class _IssueTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Txt.strong(issue.title, maxLines: 2),
+              gap(3),
               Muted(
-                [
-                  issue.vehicle?.name,
-                  issue.categoryName,
-                ].nonNulls.join(' · '),
+                [issue.vehicle?.name, issue.categoryName].nonNulls.join(' · '),
                 size: 13,
                 maxLines: 1,
               ),
@@ -150,7 +156,7 @@ class _IssueTile extends StatelessWidget {
           ),
         ),
         SizedBox(width: 8.w),
-        const Txt.strong('Find', size: 14, color: AppColors.primary),
+        const Pill('Find help', icon: Icons.search_rounded),
       ],
     ),
   );

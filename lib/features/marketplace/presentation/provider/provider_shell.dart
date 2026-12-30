@@ -49,9 +49,7 @@ class _ProviderShellState extends State<ProviderShell> {
           child: Row(
             children: [
               for (final (index, (icon, selectedIcon, label)) in _tabs.indexed)
-                Expanded(
-                  child: _tab(index, icon, selectedIcon, label),
-                ),
+                Expanded(child: _tab(index, icon, selectedIcon, label)),
             ],
           ),
         ),
@@ -74,7 +72,11 @@ class _ProviderShellState extends State<ProviderShell> {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Icon(isSelected ? selectedIcon : icon, color: color, size: 26.w),
+                Icon(
+                  isSelected ? selectedIcon : icon,
+                  color: color,
+                  size: 26.w,
+                ),
                 if (index == 1)
                   Positioned(
                     top: -6.w,

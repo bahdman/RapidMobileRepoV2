@@ -147,10 +147,7 @@ class _ProblemScreenState extends State<ProblemScreen> {
     final result = await showSheet<_SendResult>(
       context,
       title: provider.firstName,
-      builder: (_) => _ProviderSheet(
-        issue: _issue!,
-        provider: provider,
-      ),
+      builder: (_) => _ProviderSheet(issue: _issue!, provider: provider),
     );
     if (result == null || !mounted) return;
     if (result.request != null) return _openJob(result.request!.id);
@@ -278,6 +275,7 @@ class _ProblemScreenState extends State<ProblemScreen> {
                   size: 16,
                   weight: FontWeight.w700,
                 ),
+                gap(3),
                 const Muted(
                   'An estimate, not a quote. A call-out fee is not included.',
                   size: 13,
@@ -393,8 +391,7 @@ class _IssueSummary extends StatelessWidget {
           runSpacing: 6.h,
           children: [
             Pill(issue.categoryName),
-            for (final code in issue.faultCodes)
-              Pill(code, color: Tone.warn),
+            for (final code in issue.faultCodes) Pill(code, color: Tone.warn),
           ],
         ),
         if (issue.photoFileIds.isNotEmpty) ...[
@@ -415,6 +412,7 @@ class _ProviderCard extends StatelessWidget {
   Widget build(BuildContext context) => MarketCard(
     onTap: onTap,
     child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Face(provider.facePhotoFileId, size: 56),
         SizedBox(width: 14.w),
@@ -433,7 +431,7 @@ class _ProviderCard extends StatelessWidget {
                     average: provider.ratingAverage,
                     count: provider.ratingCount,
                   ),
-                  Muted('about ${provider.travelMinutes} min', size: 13),
+                  Muted('${provider.travelMinutes} min away', size: 13),
                 ],
               ),
               if (labelAtProof(provider.proofLabel) != null) ...[
@@ -484,6 +482,7 @@ class CallOutPrice extends StatelessWidget {
         size: 16,
         weight: FontWeight.w700,
       ),
+      gap(3),
       const Muted('call-out', size: 12),
     ],
   );
@@ -499,10 +498,7 @@ class _SendResult {
 class _ProviderSheet extends StatefulWidget {
   final Issue issue;
   final ProviderMatch provider;
-  const _ProviderSheet({
-    required this.issue,
-    required this.provider,
-  });
+  const _ProviderSheet({required this.issue, required this.provider});
 
   @override
   State<_ProviderSheet> createState() => _ProviderSheetState();
@@ -569,11 +565,7 @@ class _ProviderSheetState extends State<_ProviderSheet> {
                   Muted('about ${provider.travelMinutes} min away', size: 14),
                   if (proof != null) ...[
                     gap(6),
-                    Pill(
-                      proof,
-                      color: Tone.good,
-                      icon: Icons.verified_rounded,
-                    ),
+                    Pill(proof, color: Tone.good, icon: Icons.verified_rounded),
                   ],
                 ],
               ),

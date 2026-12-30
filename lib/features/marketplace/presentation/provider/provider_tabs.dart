@@ -13,6 +13,7 @@ import '../../marketplace_config.dart';
 import '../../marketplace_navigation.dart';
 import '../../state/marketplace.dart';
 import '../../state/provider_cubit.dart';
+import '../common/mode_switch.dart';
 import '../common/reviews_screen.dart';
 import '../job/job_tile.dart';
 import '../widgets/files.dart';
@@ -50,8 +51,15 @@ class _Tab extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Txt(title, size: 26, weight: FontWeight.w700),
+                      child: Txt(
+                        title,
+                        size: 26,
+                        weight: FontWeight.w700,
+                        maxLines: 1,
+                      ),
                     ),
+                    SizedBox(width: 12.w),
+                    const ModeSwitch(to: Actor.customer),
                     ?trailing,
                   ],
                 ),
@@ -120,7 +128,8 @@ class ProviderHomeScreen extends StatelessWidget {
           icon: Icons.hourglass_top_rounded,
           color: Tone.warn,
           title: 'We are reviewing your details',
-          text: 'We let you know as soon as you can start. You cannot change '
+          text:
+              'We let you know as soon as you can start. You cannot change '
               'anything until then.',
         ),
         ProviderStatus.rejected => _StatusPage(
@@ -138,6 +147,7 @@ class ProviderHomeScreen extends StatelessWidget {
         ProviderStatus.approved => JobList(
           as: Actor.provider,
           past: false,
+          limit: 4,
           alsoLoad: context.read<Marketplace>().provider.load,
           header: [
             _Availability(profile),
@@ -146,23 +156,23 @@ class ProviderHomeScreen extends StatelessWidget {
                 'Customers cannot find you until one of your services is '
                 'approved.',
                 color: Tone.warn,
-                action: GestureDetector(
+                action: TextAction(
+                  'See services',
                   onTap: () => openSection(context, ProviderSection.services),
-                  child: const Txt.strong(
-                    'See services',
-                    size: 14,
-                    color: AppColors.primary,
-                  ),
                 ),
               ),
-            const SectionTitle('Your jobs now'),
+            SectionTitle(
+              'Your jobs',
+              action: 'See all',
+              onAction: () => context.goNamed(AppRoutes.providerJobs),
+            ),
           ],
           empty: EmptyView(
             icon: Icons.inbox_outlined,
             title: 'No jobs right now',
             text: profile.isAvailable
-                ? 'Keep the app open, or watch for our notification.'
-                : 'Switch yourself on to get requests.',
+                ? 'We notify you when someone nearby needs help.'
+                : 'Go online to get requests near you.',
           ),
         ),
       },
@@ -210,8 +220,7 @@ class _SupportLink extends StatelessWidget {
   const _SupportLink();
 
   @override
-  Widget build(BuildContext context) =>
-      MarketplaceConfig.supportEmail.isEmpty
+  Widget build(BuildContext context) => MarketplaceConfig.supportEmail.isEmpty
       ? const SizedBox.shrink()
       : Center(
           child: TextButton(
@@ -244,6 +253,9 @@ class _Setup extends StatelessWidget {
     final needed = ProviderSection.values.where((s) => s.covers.isNotEmpty);
     final done = needed.where((s) => s.open(profile.missing).isEmpty).length;
     final isComplete = profile.missing.isEmpty;
+    final next = needed
+        .where((s) => s.open(profile.missing).isNotEmpty)
+        .firstOrNull;
     return RefreshIndicator(
       onRefresh: context.read<Marketplace>().provider.load,
       child: ListView(
@@ -261,11 +273,13 @@ class _Setup extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Txt.title(
-                  isComplete ? 'Ready to send' : 'Finish your profile',
-                ),
+                Txt.title(isComplete ? 'Ready to send' : 'Finish your profile'),
                 gap(4),
-                Muted('$done of ${needed.length} parts done'),
+                Muted(
+                  isComplete
+                      ? 'We check your details before you get jobs.'
+                      : '$done of ${needed.length} parts done',
+                ),
                 gap(12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10.r),
@@ -286,17 +300,17 @@ class _Setup extends StatelessWidget {
             ],
           ),
           gap(8),
-          AsyncButton(
-            text: 'Send to RAPID',
-            onPressed: isComplete ? () => _submit(context) : null,
-          ),
-          gap(8),
-          Muted(
-            isComplete
-                ? 'We check your details before you get jobs.'
-                : 'You can send it when every part is done.',
-            align: TextAlign.center,
-          ),
+          // Always leads somewhere, so nobody has to look for what is missing
+          if (isComplete || next == null)
+            AsyncButton(
+              text: 'Send to RAPID',
+              onPressed: isComplete ? () => _submit(context) : null,
+            )
+          else
+            RapidButton(
+              text: 'Continue: ${next.title}',
+              onPressed: () => openSection(context, next),
+            ),
         ],
       ),
     );
@@ -334,70 +348,91 @@ class _AvailabilityState extends State<_Availability> {
   Widget build(BuildContext context) {
     final isOn = widget.profile.isAvailable;
     final until = widget.profile.availableUntil;
-    final color = isOn ? Tone.good : Tone.quiet;
+    final quiet = isOn ? Colors.white.withValues(alpha: 0.85) : null;
     return MarketCard(
-      color: context.tint(color),
-      borderColor: Colors.transparent,
+      color: isOn ? Tone.good : null,
+      borderColor: isOn ? Colors.transparent : null,
+      padding: EdgeInsets.all(18.w),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              IconBadge(
-                isOn ? Icons.bolt_rounded : Icons.bedtime_outlined,
-                color: color,
-                size: 48,
-              ),
-              SizedBox(width: 14.w),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Txt.title(isOn ? 'You are available' : 'You are off'),
-                    Muted(
-                      isOn
-                          ? until == null
-                                ? 'Customers can find you now'
-                                : 'Until ${dateTimeText(until)}'
-                          : 'Customers cannot send you jobs for now',
+                    Txt(
+                      isOn ? "You're online" : "You're offline",
+                      size: 20,
+                      weight: FontWeight.w700,
+                      color: isOn ? Colors.white : null,
+                    ),
+                    gap(4),
+                    Txt(
+                      !isOn
+                          ? 'Go online for 12 hours to get jobs near you.'
+                          : until == null
+                          ? 'Customers can find you now'
+                          : 'Until ${dateTimeText(until)}',
+                      size: 14,
+                      color: quiet ?? context.mutedColor,
                     ),
                   ],
                 ),
               ),
-              _busy
-                  ? Padding(
-                      padding: EdgeInsets.all(12.w),
-                      child: SizedBox(
-                        width: 24.w,
-                        height: 24.w,
-                        child: const CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                        ),
-                      ),
-                    )
-                  : Semantics(
-                      label: 'Available for jobs',
-                      child: Switch(
-                        value: isOn,
-                        activeTrackColor: Tone.good,
-                        onChanged: _set,
-                      ),
+              SizedBox(width: 12.w),
+              if (_busy)
+                Padding(
+                  padding: EdgeInsets.all(12.w),
+                  child: SizedBox(
+                    width: 24.w,
+                    height: 24.w,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: isOn ? Colors.white : null,
                     ),
+                  ),
+                )
+              else
+                Semantics(
+                  label: 'Available for jobs',
+                  child: Switch(
+                    value: isOn,
+                    activeTrackColor: Colors.white.withValues(alpha: 0.35),
+                    trackOutlineColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
+                    onChanged: _set,
+                  ),
+                ),
             ],
           ),
-          if (isOn && until != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _busy ? null : () => _set(true),
-                child: const Text('Start 12 hours again'),
-              ),
-            )
-          else if (!isOn) ...[
-            gap(10),
-            const Muted(
-              'It lasts 12 hours. We use your position to find jobs near you, '
-              'and customers see it only roughly.',
+          if (isOn && until != null) ...[
+            gap(6),
+            TextAction(
+              'Stay online 12 more hours',
+              icon: Icons.update_rounded,
+              color: Colors.white,
+              onTap: _busy ? null : () => _set(true),
+            ),
+          ] else if (!isOn) ...[
+            gap(12),
+            Row(
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 16.w,
+                  color: context.mutedColor,
+                ),
+                SizedBox(width: 6.w),
+                const Expanded(
+                  child: Muted(
+                    'We use your location for this. Customers see it only roughly.',
+                    size: 13,
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -468,23 +503,18 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
           return page.payouts;
         },
         header: [
-          const Note(
-            'This is only what RAPID pays you, as its part of call-out fees. '
-            'What customers pay you directly is not here.',
-          ),
-          for (final total in _totals)
-            MarketCard(
-              child: Row(
-                children: [
-                  _total('To be paid', total.owed, total.currency),
-                  _total('Under review', total.held, total.currency),
-                  _total('Paid', total.paid, total.currency),
-                ],
-              ),
+          for (final total in _totals) _total(total),
+          Padding(
+            padding: EdgeInsets.only(top: 2.h, bottom: 18.h),
+            child: const Muted(
+              'What RAPID adds to your call-out fees. Customers pay you '
+              'directly, so that is not counted here.',
             ),
+          ),
           Padding(
             padding: EdgeInsets.only(bottom: 14.h),
             child: ChoiceChips<int?>(
+              oneLine: true,
               options: {null: 'All', ..._statuses.asMap()},
               value: _status,
               onChanged: (status) => setState(() => _status = status),
@@ -525,10 +555,14 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
               ),
               gap(4),
               Muted('Earned ${dateText(payout.earnedAt)}'),
-              if (payout.paidAt != null)
+              if (payout.paidAt != null) ...[
+                gap(3),
                 Muted('Paid ${dateText(payout.paidAt)}'),
-              if (payout.transferReference != null)
+              ],
+              if (payout.transferReference != null) ...[
+                gap(3),
                 Muted('Reference ${payout.transferReference}'),
+              ],
               if (payout.status == 1) const _SupportLink(),
             ],
           ),
@@ -537,14 +571,51 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
     ),
   );
 
-  Widget _total(String label, double amount, String currency) => Expanded(
+  Widget _total(EarningsTotal total) => MarketCard(
+    color: AppColors.primary,
+    borderColor: Colors.transparent,
+    padding: EdgeInsets.all(20.w),
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Txt('To be paid', size: 14, color: Colors.white),
+        gap(4),
         FittedBox(
-          child: Txt(money(amount, currency), size: 18, weight: FontWeight.w700),
+          fit: BoxFit.scaleDown,
+          child: Txt(
+            money(total.owed, total.currency),
+            size: 34,
+            weight: FontWeight.w700,
+            color: Colors.white,
+          ),
         ),
+        gap(16),
+        Row(
+          spacing: 16.w,
+          children: [
+            _part('Under review', money(total.held, total.currency)),
+            _part('Paid so far', money(total.paid, total.currency)),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _part(String label, String amount) => Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Txt(label, size: 13, color: Colors.white.withValues(alpha: 0.85)),
         gap(2),
-        Muted(label, size: 12.5, align: TextAlign.center),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Txt(
+            amount,
+            size: 16,
+            weight: FontWeight.w600,
+            color: Colors.white,
+          ),
+        ),
       ],
     ),
   );
@@ -552,6 +623,19 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
 
 class ProviderProfileScreen extends StatelessWidget {
   const ProviderProfileScreen({super.key});
+
+  static const _business = [
+    ProviderSection.about,
+    ProviderSection.services,
+    ProviderSection.work,
+    ProviderSection.hours,
+    ProviderSection.photos,
+  ];
+  static const _private = [
+    ProviderSection.identity,
+    ProviderSection.bank,
+    ProviderSection.terms,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -565,69 +649,35 @@ class ProviderProfileScreen extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 32.h),
             children: [
-              MarketCard(
-                child: Row(
-                  children: [
-                    Face(profile.facePhotoFileId, size: 64),
-                    SizedBox(width: 14.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Txt.title(
-                            profile.displayName.isEmpty
-                                ? 'Your name'
-                                : profile.displayName,
-                            maxLines: 1,
-                          ),
-                          gap(4),
-                          Rating(
-                            average: profile.ratingAverage,
-                            count: profile.ratingCount,
-                          ),
-                          Muted(plural(profile.completedJobs, 'completed job')),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _header(context, profile),
               if (profile.lastChange case final change?) _changeNote(change),
-              if (profile.isApproved)
-                RowGroup(
-                  children: [
-                    LinkRow(
-                      icon: Icons.star_outline_rounded,
-                      title: 'My reviews',
-                      subtitle: 'Read and reply',
-                      onTap: () => openPage<void>(
-                        context,
-                        ReviewsScreen(providerId: profile.id, isMine: true),
-                      ),
-                    ),
-                  ],
-                ),
-              const SectionTitle('Your details'),
+              const SectionTitle('Your business'),
               RowGroup(
                 children: [
-                  for (final section in ProviderSection.values)
-                    SectionRow(section, profile),
+                  for (final section in _business)
+                    SectionRow(section, profile, brief: true),
+                ],
+              ),
+              const SectionTitle('Private'),
+              RowGroup(
+                children: [
+                  for (final section in _private)
+                    SectionRow(section, profile, brief: true),
                 ],
               ),
               const SectionTitle('App'),
               RowGroup(
                 children: [
                   LinkRow(
-                    icon: Icons.directions_car_outlined,
-                    title: 'Switch to customer',
-                    subtitle: 'Scan your car or find a provider',
-                    onTap: () =>
-                        switchMode(context, market.prefs, Actor.customer),
-                  ),
-                  LinkRow(
                     icon: Icons.settings_outlined,
                     title: 'Settings',
                     onTap: () => context.pushNamed(AppRoutes.settings),
+                  ),
+                  LinkRow(
+                    icon: Icons.swap_horiz_rounded,
+                    title: 'Switch to customer',
+                    onTap: () =>
+                        switchMode(context, market.prefs, Actor.customer),
                   ),
                 ],
               ),
@@ -637,6 +687,76 @@ class ProviderProfileScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _header(BuildContext context, ProviderProfile profile) {
+    final average = profile.ratingAverage;
+    return MarketCard(
+      child: Column(
+        children: [
+          Face(profile.facePhotoFileId, size: 76),
+          gap(12),
+          Txt(
+            profile.displayName.isEmpty ? 'Your name' : profile.displayName,
+            size: 20,
+            weight: FontWeight.w700,
+            align: TextAlign.center,
+          ),
+          if (profile.isApproved) ...[
+            gap(16),
+            IntrinsicHeight(
+              child: Row(
+                children: [
+                  _figure(
+                    average == null ? 'New' : average.toStringAsFixed(1),
+                    'Rating',
+                    star: average != null,
+                  ),
+                  _line(context),
+                  _figure('${profile.completedJobs}', 'Jobs done'),
+                  _line(context),
+                  _figure('${profile.ratingCount}', 'Reviews'),
+                ],
+              ),
+            ),
+            gap(8),
+            TextAction(
+              'Read my reviews',
+              onTap: () => openPage<void>(
+                context,
+                ReviewsScreen(providerId: profile.id, isMine: true),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _line(BuildContext context) =>
+      VerticalDivider(width: 1, color: context.lineColor);
+
+  Widget _figure(String value, String label, {bool star = false}) => Expanded(
+    child: Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (star) ...[
+              Icon(
+                Icons.star_rounded,
+                size: 18.w,
+                color: AppColors.tertiaryOrange,
+              ),
+              SizedBox(width: 3.w),
+            ],
+            Txt(value, size: 18, weight: FontWeight.w700),
+          ],
+        ),
+        gap(2),
+        Muted(label, size: 13),
+      ],
+    ),
+  );
 
   Widget _changeNote(ProviderChange change) => switch (change.status) {
     ReviewStatus.waiting => Note(

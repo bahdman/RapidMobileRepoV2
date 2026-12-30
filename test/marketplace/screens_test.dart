@@ -252,11 +252,70 @@ void main() {
     });
   }
 
+  testWidgets('every provider tab leads back to the customer side', (
+    tester,
+  ) async {
+    for (final screen in const [
+      ProviderHomeScreen(),
+      ProviderJobsScreen(),
+      ProviderEarningsScreen(),
+      ProviderProfileScreen(),
+    ]) {
+      final api = fullApi();
+      final market = await newMarketplace(api);
+      await market.prefs.setProviderMode(true);
+      await market.provider.load();
+      await pumpScreen(tester, market, api, screen);
+      await tester.tap(find.bySemanticsLabel('Switch to customer').first);
+      await settle(tester);
+      expect(find.text('at /home'), findsOneWidget);
+      expect(market.prefs.isProviderMode(), isFalse);
+      await close(tester);
+    }
+  });
+
+  testWidgets('only providers get the switch on Repairs', (tester) async {
+    for (final isProvider in [true, false]) {
+      final api = fullApi({
+        if (!isProvider)
+          'Provider/GetMyProvider': (_) =>
+              throw apiError(404, code: 'PROVIDER_NOT_FOUND'),
+      });
+      final market = await newMarketplace(api);
+      await market.provider.load();
+      await pumpScreen(tester, market, api, const RepairsScreen());
+      expect(
+        find.bySemanticsLabel('Switch to provider'),
+        isProvider ? findsOneWidget : findsNothing,
+      );
+      await close(tester);
+    }
+  });
+
+  testWidgets('an unfinished profile continues with what is missing', (
+    tester,
+  ) async {
+    final api = fullApi({
+      'Provider/GetMyProvider': (_) =>
+          providerJson(status: 0, missing: ['category']),
+    });
+    final market = await newMarketplace(api);
+    await market.provider.load();
+    await pumpScreen(tester, market, api, const ProviderHomeScreen());
+    final next = find.text('Continue: Services');
+    await tester.ensureVisible(next);
+    await tester.pump();
+    await tester.tap(next);
+    await settle(tester);
+    expect(find.text('at /provider-section/services'), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('every provider status has its own home', (tester) async {
     for (final (status, text) in const [
       (ProviderStatus.draft, 'Finish your profile'),
       (ProviderStatus.submitted, 'We are reviewing your details'),
-      (ProviderStatus.approved, 'You are off'),
+      (ProviderStatus.approved, "You're offline"),
       (ProviderStatus.changesRequested, 'RAPID needs a change'),
       (ProviderStatus.rejected, 'Your profile was not approved'),
       (ProviderStatus.suspended, 'Your profile is suspended'),

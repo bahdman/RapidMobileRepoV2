@@ -197,7 +197,7 @@ class _FollowUpScreenState extends State<FollowUpScreen> {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [Txt.strong(title), Muted(text)],
+            children: [Txt.strong(title), gap(3), Muted(text)],
           ),
         ),
       ],
