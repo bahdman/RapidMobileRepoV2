@@ -8,6 +8,7 @@ import 'package:rapid_app/core/config/app_assets.dart';
 
 import 'package:rapid_app/core/theme/app_colors.dart';
 import 'package:rapid_app/core/widgets/rapid_app_bar.dart';
+import 'package:rapid_app/core/widgets/rapid_button.dart';
 import 'package:rapid_app/route_names.dart';
 import 'bloc/bluetooth_bloc.dart';
 
@@ -24,8 +25,18 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
   void initState() {
     super.initState();
     // Add StartSearch event when screen is opened
-    context.read<BluetoothBloc>().add(StartSearch(isWifiOnly: widget.isWifi));
+    _search();
   }
+
+  void _search() => context.read<BluetoothBloc>().add(
+    StartSearch(isWifiOnly: widget.isWifi),
+  );
+
+  void _scan() => context.pushNamed(AppRoutes.scanning);
+
+  /// False while the scan or its report covers this screen. The report can
+  /// restore a lost connection, which must not start another scan from here.
+  bool get _isOnTop => mounted && (ModalRoute.of(context)?.isCurrent ?? false);
 
   @override
   Widget build(BuildContext context) {
@@ -34,12 +45,13 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
       appBar: RapidAppBar(title: widget.isWifi ? 'Wi-Fi' : 'Bluetooth'),
       body: BlocListener<BluetoothBloc, BluetoothState>(
         listener: (context, state) {
+          if (!_isOnTop) return;
           if (state is BluetoothConnected) {
             Future.delayed(const Duration(seconds: 1), () {
-              if (mounted) {
-                context.pushNamed(AppRoutes.scanning);
-              }
+              if (_isOnTop) _scan();
             });
+          } else if (state is BluetoothInitial) {
+            _search(); // After "Disconnect"
           }
         },
         child: BlocBuilder<BluetoothBloc, BluetoothState>(
@@ -218,6 +230,17 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
               },
             ),
           ),
+          if (state is BluetoothConnected) ...[
+            RapidButton(text: 'Scan Car', onPressed: _scan),
+            SizedBox(height: 12.h),
+            RapidButton(
+              text: 'Disconnect',
+              isOutline: true,
+              onPressed: () =>
+                  context.read<BluetoothBloc>().add(DisconnectDevice()),
+            ),
+            SizedBox(height: 24.h),
+          ],
         ],
       );
     }

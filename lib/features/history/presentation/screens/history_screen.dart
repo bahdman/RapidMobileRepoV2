@@ -22,36 +22,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
   String selectedFilter = 'All';
   final List<String> filters = ['All', 'Critical', 'Warning', 'Low'];
 
-  final List<ScanHistory> mockHistory = [
-    ScanHistory(
-      id: '1',
-      date: DateTime(2026, 3, 6, 14, 34),
-      issueCode: 'P0420',
-      severity: DiagnosticSeverity.critical,
-    ),
-    ScanHistory(
-      id: '2',
-      date: DateTime(2026, 3, 6, 14, 12),
-      issueCode: 'P0171',
-      severity: DiagnosticSeverity.warning,
-    ),
-    ScanHistory(
-      id: '3',
-      date: DateTime(2026, 3, 1, 14, 34),
-      issueCode: 'P0171',
-      severity: DiagnosticSeverity.warning,
-    ),
-    ScanHistory(
-      id: '4',
-      date: DateTime(2026, 2, 21, 23, 15),
-      issueCode: 'P0456',
-      severity: DiagnosticSeverity.info,
-    ),
-  ];
+  // Empty until scans are saved; see the history document for what is needed
+  final List<ScanHistory> _history = const [];
 
   List<ScanHistory> get filteredHistory {
-    if (selectedFilter == 'All') return mockHistory;
-    return mockHistory.where((item) {
+    if (selectedFilter == 'All') return _history;
+    return _history.where((item) {
       final severityStr = item.severity == DiagnosticSeverity.info
           ? 'Low'
           : item.severity.name.substring(0, 1).toUpperCase() +
@@ -90,7 +66,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: _buildHeader(),
               ),
             ),
-            _buildFilterBar(),
+            if (_history.isNotEmpty) _buildFilterBar(),
             Expanded(
               child: filteredHistory.isEmpty
                   ? _buildEmptyState()
@@ -328,13 +304,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
           Icon(Icons.history, size: 64.w, color: AppColors.hintGrey),
           SizedBox(height: 16.h),
           Text(
-            'No scan results found',
+            _history.isEmpty ? 'No scans yet' : 'No scan results found',
             style: TextStyle(
               fontSize: 16.sp,
               color: AppColors.hintGrey,
               fontWeight: FontWeight.w500,
             ),
           ),
+          if (_history.isEmpty) ...[
+            SizedBox(height: 8.h),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 40.w),
+              child: Text(
+                'Scan reports aren\'t saved yet, so note down any codes you '
+                'want to keep.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14.sp, color: AppColors.hintGrey),
+              ),
+            ),
+          ],
         ],
       ),
     );

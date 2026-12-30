@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:rapid_app/core/services/dtc_reply.dart';
 
 // ── Transport types ───────────────────────────────────────────────────────────
 
@@ -76,6 +77,7 @@ class ObdConnectionService {
   BluetoothCharacteristic? _writeChar;
   BluetoothCharacteristic? _notifyChar;
   StreamSubscription<List<int>>? _bleNotifySub;
+  StreamSubscription<BluetoothConnectionState>? _bleStateSub;
 
   // WiFi state
   Socket? _wifiSocket;
@@ -96,12 +98,13 @@ class ObdConnectionService {
   bool _isConnected = false;
   bool get isConnected => _isConnected;
 
+  /// Kept after the connection is lost, so that it can be restored.
   ObdAdapter? _activeAdapter;
   ObdAdapter? get activeAdapter => _activeAdapter;
 
   // ── Permission handling ────────────────────────────────────────────────────
 
-  /// Requests all permissions needed for BLE + WiFi OBD scanning.
+  /// Requests all permissions needed for BLE scanning. WiFi needs none.
   /// Returns true if all required permissions were granted.
   Future<bool> requestPermissions() async {
     if (Platform.isAndroid) {
@@ -122,7 +125,13 @@ class ObdConnectionService {
   Future<bool> isBluetoothOn() async {
     try {
       if (!await FlutterBluePlus.isSupported) return false;
-      final state = await FlutterBluePlus.adapterState.first;
+      // iOS reports "unknown" until Bluetooth has started
+      final state = await FlutterBluePlus.adapterState
+          .firstWhere((s) => s != BluetoothAdapterState.unknown)
+          .timeout(
+            const Duration(seconds: 3),
+            onTimeout: () => BluetoothAdapterState.unknown,
+          );
       if (state == BluetoothAdapterState.off) {
         if (Platform.isAndroid) {
           try {
@@ -312,6 +321,7 @@ class ObdConnectionService {
   // ── Connection ─────────────────────────────────────────────────────────────
 
   Future<void> connect(ObdAdapter adapter) async {
+    await _closeConnection();
     _connectionController.add(ObdConnectionEvent.connecting(adapter));
     try {
       if (adapter.isBle) {
@@ -322,14 +332,24 @@ class ObdConnectionService {
       _activeAdapter = adapter;
       _isConnected = true;
       await _initElm327();
+      if (!_isConnected) throw Exception('The scanner was disconnected');
       _connectionController.add(ObdConnectionEvent.connected(adapter));
     } catch (e) {
-      _isConnected = false;
+      await _closeConnection();
       _connectionController.add(
         ObdConnectionEvent.error(adapter, e.toString()),
       );
       rethrow;
     }
+  }
+
+  /// Called when the adapter goes away without the user asking for it.
+  void _onConnectionLost() {
+    if (!_isConnected) return;
+    _isConnected = false;
+    _pendingResponse?.complete('');
+    _pendingResponse = null;
+    _connectionController.add(ObdConnectionEvent.disconnected(_activeAdapter!));
   }
 
   // ── BLE connection ─────────────────────────────────────────────────────────
@@ -338,6 +358,9 @@ class ObdConnectionService {
     final device = adapter.bleDevice!;
     await device.connect(timeout: const Duration(seconds: 15));
     _connectedBleDevice = device;
+    _bleStateSub = device.connectionState.listen((state) {
+      if (state == BluetoothConnectionState.disconnected) _onConnectionLost();
+    });
 
     // Discover services
     final services = await device.discoverServices();
@@ -373,7 +396,8 @@ class ObdConnectionService {
 
     // Enable notifications
     await _notifyChar!.setNotifyValue(true);
-    _bleNotifySub = _notifyChar!.lastValueStream.listen(_onBleData);
+    // Not lastValueStream: it also repeats what the app itself sends
+    _bleNotifySub = _notifyChar!.onValueReceived.listen(_onBleData);
   }
 
   void _onBleData(List<int> data) {
@@ -402,23 +426,19 @@ class ObdConnectionService {
       }
     }
 
-    _wifiSocket = await Socket.connect(
+    final socket = await Socket.connect(
       host,
       port,
       timeout: const Duration(seconds: 10),
     );
-    _wifiSocket!.listen(
-      _onWifiData,
-      onError: (e) {
-        _isConnected = false;
-        _connectionController.add(
-          ObdConnectionEvent.error(_activeAdapter!, e.toString()),
-        );
-      },
-      onDone: () {
-        _isConnected = false;
-      },
-    );
+    _wifiSocket = socket;
+    // A closed socket can still report its end after a new one is open
+    void onEnd() {
+      if (identical(socket, _wifiSocket)) _onConnectionLost();
+    }
+
+    socket.done.ignore();
+    socket.listen(_onWifiData, onError: (_) => onEnd(), onDone: onEnd);
   }
 
   void _onWifiData(Uint8List data) {
@@ -437,8 +457,11 @@ class ObdConnectionService {
 
   /// Initialise the ELM327 chip with standard AT commands.
   Future<void> _initElm327() async {
-    await _sendCommand('ATZ', waitMs: 1500); // Reset
-    await _sendCommand('ATE0'); // Echo off
+    final reset = await _sendCommand('ATZ', waitMs: 1500); // Reset
+    final echo = await _sendCommand('ATE0'); // Echo off
+    if (reset.isEmpty && echo.isEmpty) {
+      throw Exception('The scanner is not responding');
+    }
     await _sendCommand('ATL0'); // Linefeeds off
     await _sendCommand('ATS0'); // Spaces off
     await _sendCommand('ATH0'); // Headers off
@@ -451,7 +474,10 @@ class ObdConnectionService {
     int waitMs = 800,
     int timeoutMs = 5000,
   }) async {
-    _pendingResponse = Completer<String>();
+    _responseBuffer.clear();
+    // Kept here because a fast reply clears the field before the wait below
+    final response = Completer<String>();
+    _pendingResponse = response;
     final bytes = Uint8List.fromList(utf8.encode('$cmd\r'));
 
     if (_activeAdapter?.isBle == true && _writeChar != null) {
@@ -466,7 +492,7 @@ class ObdConnectionService {
     }
 
     try {
-      return await _pendingResponse!.future.timeout(
+      return await response.future.timeout(
         Duration(milliseconds: timeoutMs),
         onTimeout: () => '',
       );
@@ -477,63 +503,61 @@ class ObdConnectionService {
 
   // ── OBD PID queries ───────────────────────────────────────────────────────
 
-  /// Returns a list of active DTCs reported by Mode 03.
-  /// Returns raw codes like ['P0420', 'P0171'] or empty if none.
+  /// Returns the stored fault codes, such as `P0420`. An empty list means that
+  /// the car answered and has none; if it could not be read, this throws.
   Future<List<String>> readDtcCodes() async {
-    if (!_isConnected) throw Exception('Not connected to OBD adapter');
+    if (!_isConnected) await _reconnect();
 
-    // Mode 03: Request stored DTCs
-    final raw = await _sendCommand('03', timeoutMs: 8000);
-    return _parseDtcResponse(raw);
+    // The first request also makes the adapter find the car's protocol, which
+    // can take well over ten seconds
+    final raw = await _sendCommand('03', timeoutMs: 30000);
+    if (raw.isEmpty) {
+      // An adapter always answers something, so it is gone. Wi-Fi does not
+      // report that by itself when the adapter loses power.
+      _onConnectionLost();
+      throw const ObdReadException(
+        'The scanner stopped responding. Check that it is plugged in, then '
+        'try again.',
+      );
+    }
+    try {
+      return parseDtcReply(raw);
+    } on DtcMixedReplyException {
+      return _readDtcCodesWithHeaders();
+    } on DtcNoDataException {
+      // Some older cars stay silent when they have no codes, so ask for the
+      // number of codes to tell that apart from a car that is not answering
+      final count = parseDtcCount(await _sendCommand('0101'));
+      if (count == 0) return [];
+      if (count == null) throw const ObdReadException.noResponse();
+      throw const ObdReadException.unreadable();
+    }
   }
 
-  List<String> _parseDtcResponse(String raw) {
-    final codes = <String>[];
-    if (raw.isEmpty || raw.contains('NODATA') || raw.contains('NO DATA')) {
-      return codes;
+  Future<void> _reconnect() async {
+    final adapter = _activeAdapter;
+    try {
+      if (adapter != null) return await connect(adapter);
+    } catch (e) {
+      debugPrint('[OBD] Reconnect failed: $e');
     }
+    throw const ObdReadException(
+      'The scanner is no longer connected. Check that it is plugged in and '
+      'near your phone, then try again.',
+    );
+  }
 
-    // Clean up whitespace and response headers
-    final cleaned = raw
-        .replaceAll(RegExp(r'[\r\n]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-
-    // Each DTC is encoded as 2 bytes. Byte 1 high nibble = category:
-    //   0 = P0, 1 = P1, 2 = P2, 3 = P3
-    //   4 = C0, 5 = C1, 6 = C2, 7 = C3
-    //   8 = B0, 9 = B1, A = B2, B = B3
-    //   C = U0, D = U1, E = U2, F = U3
-    final hexBytes = cleaned.split(' ').where((s) => s.length == 2).toList();
-
-    // Mode 03 response: 43 <byte pairs for each DTC>
-    // Strip the mode byte (43)
-    final dtcBytes = hexBytes.skipWhile((b) => b == '43').toList();
-
-    for (var i = 0; i + 1 < dtcBytes.length; i += 2) {
-      final hi = int.tryParse(dtcBytes[i], radix: 16) ?? 0;
-      final lo = int.tryParse(dtcBytes[i + 1], radix: 16) ?? 0;
-
-      if (hi == 0 && lo == 0) continue; // Padding / no DTC
-
-      final category = (hi >> 6) & 0x03;
-      final highNibble = (hi >> 4) & 0x03;
-      final prefix = switch (category) {
-        0 => 'P',
-        1 => 'C',
-        2 => 'B',
-        _ => 'U',
-      };
-
-      final digits =
-          '${highNibble.toRadixString(16).toUpperCase()}'
-          '${(hi & 0x0F).toRadixString(16).toUpperCase().padLeft(1, '0')}'
-          '${lo.toRadixString(16).toUpperCase().padLeft(2, '0')}';
-
-      codes.add('$prefix$digits');
+  Future<List<String>> _readDtcCodesWithHeaders() async {
+    await _sendCommand('ATH1');
+    try {
+      return parseDtcReplyWithHeaders(
+        await _sendCommand('03', timeoutMs: 8000),
+      );
+    } on DtcNoDataException {
+      throw const ObdReadException.noResponse();
+    } finally {
+      await _sendCommand('ATH0');
     }
-
-    return codes;
   }
 
   /// Reads a single OBD Mode 01 PID (e.g. '010C' for RPM).
@@ -546,9 +570,21 @@ class ObdConnectionService {
   // ── Disconnect ─────────────────────────────────────────────────────────────
 
   Future<void> disconnect() async {
+    await _closeConnection();
+    _activeAdapter = null;
+  }
+
+  Future<void> _closeConnection() async {
     _isConnected = false;
+    await _bleStateSub?.cancel();
+    _bleStateSub = null;
     await _bleNotifySub?.cancel();
-    await _connectedBleDevice?.disconnect();
+    _bleNotifySub = null;
+    try {
+      await _connectedBleDevice?.disconnect();
+    } catch (e) {
+      debugPrint('[OBD] BLE disconnect error: $e');
+    }
     _connectedBleDevice = null;
     _writeChar = null;
     _notifyChar = null;
@@ -557,7 +593,6 @@ class ObdConnectionService {
     _wifiSocket = null;
 
     _responseBuffer.clear();
-    _activeAdapter = null;
   }
 
   void dispose() {

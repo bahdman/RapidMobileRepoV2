@@ -119,9 +119,8 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   ) async {
     if (state is BluetoothConnecting || state is BluetoothConnected) return;
 
-    // 1. Request permissions first
-    final granted = await _connectionService.requestPermissions();
-    if (!granted) {
+    // 1. Request permissions first. Wi-Fi adapters need none.
+    if (!event.isWifiOnly && !await _connectionService.requestPermissions()) {
       emit(BluetoothPermissionDenied());
       return;
     }
@@ -205,6 +204,9 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       emit(BluetoothConnected(e.adapter));
     } else if (e.isError) {
       emit(BluetoothError(e.errorMessage ?? 'Connection failed'));
+    } else if (e.isDisconnected) {
+      emit(const BluetoothError(
+          'The scanner was disconnected. Check that it is plugged in, then search again.'));
     }
   }
 

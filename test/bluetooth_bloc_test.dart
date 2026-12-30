@@ -7,13 +7,19 @@ class MockObdConnectionService extends ObdConnectionService {
   bool btOn = true;
 
   @override
+  Future<bool> isWifiConnected() async => true;
+
+  @override
   Future<bool> requestPermissions() async => permissionsGranted;
 
   @override
   Future<bool> isBluetoothOn() async => btOn;
 
   @override
-  Future<void> startScan({Duration timeout = const Duration(seconds: 12)}) async {}
+  Future<void> startScan({
+    Duration timeout = const Duration(seconds: 12),
+    bool isWifiOnly = false,
+  }) async {}
 }
 
 void main() {
@@ -42,6 +48,16 @@ void main() {
         emitsInOrder([
           isA<BluetoothPermissionDenied>(),
         ]),
+      );
+    });
+
+    test('Wi-Fi search does not ask for Bluetooth permission', () async {
+      mockService.permissionsGranted = false;
+      mockService.btOn = false;
+      bloc.add(const StartSearch(isWifiOnly: true));
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([isA<BluetoothSearching>(), isA<BluetoothDevicesFound>()]),
       );
     });
 

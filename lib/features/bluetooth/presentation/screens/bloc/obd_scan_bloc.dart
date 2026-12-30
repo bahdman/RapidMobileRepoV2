@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rapid_app/core/models/issue.dart';
+import 'package:rapid_app/core/services/dtc_reply.dart';
 import 'package:rapid_app/core/services/obd_connection_service.dart';
 import 'package:rapid_app/core/services/obd_service.dart';
 
@@ -66,30 +67,8 @@ class ObdScanBloc extends Bloc<ObdScanEvent, ObdScanState> {
   ) async {
     emit(ObdScanning());
     try {
-      List<String> dtcCodes = [];
-
-      if (_connectionService.isConnected) {
-        // ── Real hardware path ──────────────────────────────────────────────
-        dtcCodes = await _connectionService.readDtcCodes();
-      }
-
-      // ── Fallback: no adapter connected or no codes returned ────────────
-      // In demo / dev mode we still return useful results from the API
-      // using a small fixed set of demonstration codes.
-      if (dtcCodes.isEmpty) {
-        dtcCodes = ['P0420', 'P0171', 'P0456'];
-      }
-
-      // ── Enrich each code via the OBD API ──────────────────────────────
-      final List<DiagnosticIssue> issues = [];
-      for (final code in dtcCodes) {
-        try {
-          final detail = await _obdService.getCodeDetail(code);
-          issues.add(detail);
-        } catch (_) {
-          // Allow individual API lookups to fail gracefully
-        }
-      }
+      final codes = await _connectionService.readDtcCodes();
+      final issues = await Future.wait(codes.map(_detailsOf));
 
       // ── Calculate health score ─────────────────────────────────────────
       int healthScore = 100;
@@ -109,8 +88,35 @@ class ObdScanBloc extends Bloc<ObdScanEvent, ObdScanState> {
       healthScore = healthScore.clamp(0, 100);
 
       emit(ObdScanLoaded(issues: issues, healthScore: healthScore));
-    } catch (e) {
-      emit(ObdScanError(e.toString()));
+    } on ObdReadException catch (e) {
+      emit(ObdScanError(e.message));
+    } catch (_) {
+      emit(
+        const ObdScanError(
+          'We could not talk to the scanner. Check that it is plugged in, '
+          'then try again.',
+        ),
+      );
+    }
+  }
+
+  /// A code is always reported, also when its details cannot be loaded. That is
+  /// common with Wi-Fi scanners, whose network has no internet.
+  Future<DiagnosticIssue> _detailsOf(String code) async {
+    try {
+      return await _obdService.getCodeDetail(code);
+    } catch (_) {
+      return DiagnosticIssue(
+        code: code,
+        title: 'Details not available',
+        severity: DiagnosticSeverity.warning,
+        description:
+            'Your car reported fault code $code, but we could not load what it '
+            'means. Connect to the internet and search for the code.',
+        recommendedAction: 'Show this code to a mechanic.',
+        estimatedCost: 'Unknown cost',
+        possibleCauses: const [],
+      );
     }
   }
 }

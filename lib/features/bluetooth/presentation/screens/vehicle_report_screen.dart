@@ -121,11 +121,13 @@ class _VehicleReportScreenState extends State<VehicleReportScreen>
                         Icon(Icons.error_outline, size: 48.w, color: AppColors.red),
                         SizedBox(height: 16.h),
                         Text(
-                          'Failed to generate scan report',
+                          'We couldn\'t scan your car',
                           style: TextStyle(
                             fontSize: 18.sp,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.textVeryDarkGrey,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textVeryDarkGrey,
                           ),
                         ),
                         SizedBox(height: 8.h),
@@ -139,7 +141,15 @@ class _VehicleReportScreenState extends State<VehicleReportScreen>
                         ),
                         SizedBox(height: 24.h),
                         RapidButton(
+                          text: 'Try Again',
+                          onPressed: () => context.read<ObdScanBloc>().add(
+                            StartObdScan(),
+                          ),
+                        ),
+                        SizedBox(height: 12.h),
+                        RapidButton(
                           text: 'Back to Dashboard',
+                          isOutline: true,
                           onPressed: () {
                             int count = 0;
                             Navigator.of(context).popUntil((_) => count++ >= 2);
@@ -282,7 +292,7 @@ class _VehicleReportScreenState extends State<VehicleReportScreen>
                               padding: EdgeInsets.symmetric(vertical: 24.h),
                               child: Center(
                                 child: Text(
-                                  'No issues detected!',
+                                  'No fault codes found',
                                   style: TextStyle(
                                     fontSize: 14.sp,
                                     color: AppColors.textMediumGrey,
